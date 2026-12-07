@@ -1,34 +1,93 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Felipe CMS
 
-## About Laravel
+A WordPress-style content management system built with [Laravel for Rust](https://laravel.com/rust/docs), with an Inertia + React + TypeScript + Tailwind admin panel and public site.
 
-Laravel for Rust is a full-stack web framework built for ambitious applications. We believe building software should be a productive, rewarding experience from day one. Laravel gives you everything you need out of the box by handling the foundational pieces of modern web development, such as:
+<p>
+  <a href="https://laravel.com/rust/docs"><img src="https://img.shields.io/badge/powered%20by-Laravel%20for%20Rust-FF2D20?logo=laravel&logoColor=white" alt="Powered by Laravel for Rust"></a>
+  <img src="https://img.shields.io/badge/Rust-000000?logo=rust&logoColor=white" alt="Rust">
+  <img src="https://img.shields.io/badge/React%2019-20232A?logo=react&logoColor=61DAFB" alt="React 19">
+  <img src="https://img.shields.io/badge/Tailwind%20v4-0F172A?logo=tailwindcss&logoColor=38BDF8" alt="Tailwind CSS v4">
+</p>
 
-- [Simple, fast routing engine](https://laravel.com/rust/docs/routing).
-- Modern frontends in React or Vue with [Inertia](https://laravel.com/rust/docs/inertia).
-- Expressive [request validation](https://laravel.com/rust/docs/validation).
-- Multiple back-ends for [session](https://laravel.com/rust/docs/session) and [cache](https://laravel.com/rust/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/rust/docs/models).
-- Database agnostic [schema migrations](https://laravel.com/rust/docs/migrations).
-- [Robust background job processing](https://laravel.com/rust/docs/queues).
-- [Concurrent task management](https://laravel.com/rust/docs/tasks).
-- [Durable, fault-tolerant workflows](https://laravel.com/rust/docs/workflows).
-- [Real-time event broadcasting](https://laravel.com/rust/docs/broadcasting).
+## Features
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+- **Posts and pages** written in a block editor. Saved HTML is sanitized on the server.
+- **Publishing workflow:** draft, pending review, scheduled, published and trash, with preview.
+- **Revisions:** the last 25 versions of each post are kept, and you can restore any of them.
+- **Taxonomies:** categories and tags, each with its own archive page.
+- **Media library:** uploads, plus crop, rotate, flip and scale in the browser.
+- **Comments:** optional, with moderation and rate limiting.
+- **Appearance:** four themes, a choice of accent colour and font, and primary, mobile and footer menus.
+- **SEO:** an RSS feed at `/feed`, a sitemap at `/sitemap.xml`, and per-page head and meta tags.
+- **Roles:** administrator, editor, author, contributor and subscriber, enforced by policies.
 
-## Learning Laravel
+## Tech stack
 
-Laravel for Rust has extensive and thorough [documentation](https://laravel.com/rust/docs), making it a breeze to get started with the framework. If you're new to Laravel for Rust, start with the [installation guide](https://laravel.com/rust/docs/installation).
+| Layer    | Technology                                                   |
+| -------- | ------------------------------------------------------------ |
+| Backend  | Laravel for Rust 0.2 (routing, ORM, migrations, auth, queues, scheduler) |
+| Frontend | Inertia v3, React 19, TypeScript, Tailwind CSS v4, Vite Plus |
+| Database | MySQL / MariaDB (SQLite for tests)                           |
 
-## Code of Conduct
+## Getting started
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+Requirements: Rust (stable), Node.js and MySQL or MariaDB.
 
-## Security Vulnerabilities
+```bash
+cp .env.example .env            # set DB_* / DATABASE_URL for your database
+cargo run -- key:generate
+npm install
+cargo run -- migrate
+cargo run -- db:seed            # optional demo content and accounts
+npm run dev                     # app server on :8000, queue worker and Vite together
+```
 
-Please review [our security policy](https://github.com/laravel/rust/security/policy) on how to report security vulnerabilities.
+Open http://localhost:8000 for the site and http://localhost:8000/admin for the dashboard.
+
+The seeder creates `admin@example.com`, `editor@example.com`, `author@example.com`, `contributor@example.com` and `subscriber@example.com`, all with the password `password`. Change these before you go to production.
+
+If the `laravel` CLI is installed, `laravel <command>` works in place of `cargo run -- <command>`.
+
+## Development
+
+```bash
+cargo test                      # feature tests (run on a throwaway SQLite database)
+cargo clippy --all-targets      # lint Rust
+cargo fmt                       # format Rust
+npm run types:check             # typecheck the frontend
+npm run check                   # lint and format the frontend
+cargo run -- route:list         # list all routes
+```
+
+## Project layout
+
+```
+src/app.rs              application configuration, middleware and auth
+src/routes/             web, api and channel routes
+src/http/handlers/      public site handlers, plus admin/ and auth/
+src/models/             models, factories and policies
+src/actions/            domain actions (posts, blocks, image editing, menus)
+database/migrations/    schema migrations
+resources/js/pages/     Inertia pages: Site/, Admin/, Auth/
+tests/                  feature tests
+deploy/                 systemd units, nginx config and the scheduler crontab
+docs/                   architecture guide written for Laravel PHP developers
+```
+
+## Deployment
+
+```bash
+npm run build
+cargo build --release           # produces target/release/portfolio
+./target/release/portfolio migrate --force
+```
+
+The `deploy/` folder contains systemd units for the web server and the queue worker, an nginx reverse-proxy config, and a crontab entry. Scheduled posts are only published if `schedule:run` runs every minute, so install the crontab entry from `deploy/schedule.cron`.
+
+## Documentation
+
+The [`docs/`](docs/README.md) folder explains how the CMS is built, chapter by chapter, from architecture and routing to testing and deployment. It ends with a PHP-to-Rust cheatsheet. For framework APIs, see the [Laravel for Rust documentation](https://laravel.com/rust/docs).
 
 ## License
 
-Laravel for Rust is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+Open-sourced under the [MIT license](LICENSE.md).
