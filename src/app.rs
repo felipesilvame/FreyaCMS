@@ -1,7 +1,8 @@
 use laravel::foundation::ApplicationBuilder;
 use laravel::{Application, inertia, model};
 
-use crate::http::middleware::HandleInertiaRequests;
+use crate::http::errors;
+use crate::http::middleware::{HandleInertiaRequests, set_locale};
 use crate::models::User;
 use crate::routes;
 
@@ -24,8 +25,12 @@ pub fn configure() -> ApplicationBuilder {
         .with_middleware(|middleware, _| {
             middleware.trust_proxies(["127.0.0.1", "::1"]);
             middleware.web(|web| {
+                web.append(set_locale);
                 web.append(inertia::middleware(HandleInertiaRequests));
             });
+        })
+        .with_errors(|errors, _| {
+            errors.render(errors::invalid_input);
         })
 }
 

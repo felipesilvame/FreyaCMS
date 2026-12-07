@@ -4,6 +4,7 @@ use laravel::prelude::*;
 use crate::actions::posts as workflow;
 use crate::http::handlers::admin::{pages, posts};
 use crate::models::{Post, PostPolicy, PostRevision, User};
+use crate::support::trans;
 
 pub async fn index(Authenticated(user): Authenticated<User>, post: Post) -> laravel::Result<Page> {
     user.authorize(PostPolicy::view, &post).await?;
@@ -39,7 +40,7 @@ pub async fn update(
 
     workflow::restore_revision(&mut post, &revision, &user).await?;
 
-    inertia::flash("toast", "Revision restored.")?;
+    inertia::flash("toast", trans("Revision restored."))?;
 
     if post.is_page() {
         Ok(redirect!(pages::edit, &post))

@@ -3,7 +3,9 @@ import { useState } from 'react';
 import Pagination from '@/components/Pagination';
 import { Badge, Button, EmptyState, Input, LinkButton, PageHeader } from '@/components/ui';
 import AdminLayout from '@/layouts/AdminLayout';
-import { cn, formatDate } from '@/lib/utils';
+import { useI18n } from '@/i18n';
+import type { MessageKey } from '@/i18n';
+import { cn } from '@/lib/utils';
 import type { Paginated, Post, PostKind, PostStatus, SharedProps } from '@/types';
 
 interface Props {
@@ -13,19 +15,19 @@ interface Props {
     kind: PostKind;
 }
 
-const tabs: { key: 'all' | PostStatus; label: string }[] = [
-    { key: 'all', label: 'All' },
-    { key: 'published', label: 'Published' },
-    { key: 'scheduled', label: 'Scheduled' },
-    { key: 'pending', label: 'Pending' },
-    { key: 'draft', label: 'Drafts' },
-    { key: 'trash', label: 'Trash' },
+const tabs: { key: 'all' | PostStatus; label: MessageKey }[] = [
+    { key: 'all', label: 'posts.tabs.all' },
+    { key: 'published', label: 'posts.tabs.published' },
+    { key: 'scheduled', label: 'posts.tabs.scheduled' },
+    { key: 'pending', label: 'posts.tabs.pending' },
+    { key: 'draft', label: 'posts.tabs.draft' },
+    { key: 'trash', label: 'posts.tabs.trash' },
 ];
 
 export default function Index({ posts, counts, filters, kind }: Props) {
     const { auth } = usePage<SharedProps>().props;
+    const { t, formatDate } = useI18n();
     const base = kind === 'page' ? '/admin/pages' : '/admin/posts';
-    const noun = kind === 'page' ? 'page' : 'post';
     const [query, setQuery] = useState(filters.q);
     const canCreate = kind === 'page' ? auth.can.pages : auth.can.create_posts;
 
@@ -43,15 +45,15 @@ export default function Index({ posts, counts, filters, kind }: Props) {
     return (
         <>
             <PageHeader
-                title={kind === 'page' ? 'Pages' : 'Posts'}
-                description={
-                    kind === 'page' ? 'Static pages such as About or Contact.' : 'Time-ordered articles for your blog.'
+                title={t(`posts.${kind}.title`)}
+                description={t(`posts.${kind}.intro`)}
+                actions={
+                    canCreate ? <LinkButton href={`${base}/create`}>{t(`posts.${kind}.new`)}</LinkButton> : undefined
                 }
-                actions={canCreate ? <LinkButton href={`${base}/create`}>New {noun}</LinkButton> : undefined}
             />
 
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                <nav className="flex flex-wrap gap-1 text-sm" aria-label="Status">
+                <nav className="flex flex-wrap gap-1 text-sm" aria-label={t('common.status')}>
                     {tabs.map((tab) => (
                         <button
                             key={tab.key}
@@ -62,7 +64,7 @@ export default function Index({ posts, counts, filters, kind }: Props) {
                                 current === tab.key ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-200',
                             )}
                         >
-                            {tab.label} <span className="opacity-70">({counts[tab.key] ?? 0})</span>
+                            {t(tab.label)} <span className="opacity-70">({counts[tab.key] ?? 0})</span>
                         </button>
                     ))}
                 </nav>
@@ -75,22 +77,22 @@ export default function Index({ posts, counts, filters, kind }: Props) {
                 >
                     <Input
                         type="search"
-                        placeholder={`Search ${noun}s…`}
+                        placeholder={t(`posts.${kind}.search`)}
                         value={query}
                         onChange={(event) => setQuery(event.target.value)}
                         className="w-56"
                     />
                     <Button variant="secondary" type="submit">
-                        Search
+                        {t('common.search')}
                     </Button>
                 </form>
             </div>
 
             {posts.data.length === 0 ? (
-                <EmptyState title={`No ${noun}s here`}>
+                <EmptyState title={t(`posts.${kind}.empty`)}>
                     {canCreate && (
                         <Link href={`${base}/create`} className="underline">
-                            Create one
+                            {t('common.create_one')}
                         </Link>
                     )}
                 </EmptyState>
@@ -99,11 +101,13 @@ export default function Index({ posts, counts, filters, kind }: Props) {
                     <table className="w-full text-left text-sm">
                         <thead className="bg-slate-50 text-xs text-slate-500 uppercase">
                             <tr>
-                                <th className="px-4 py-2.5 font-medium">Title</th>
-                                <th className="px-4 py-2.5 font-medium">Author</th>
-                                {kind === 'post' && <th className="px-4 py-2.5 font-medium">Categories</th>}
-                                <th className="px-4 py-2.5 font-medium">Status</th>
-                                <th className="px-4 py-2.5 font-medium">Date</th>
+                                <th className="px-4 py-2.5 font-medium">{t('common.title')}</th>
+                                <th className="px-4 py-2.5 font-medium">{t('common.author')}</th>
+                                {kind === 'post' && (
+                                    <th className="px-4 py-2.5 font-medium">{t('common.categories')}</th>
+                                )}
+                                <th className="px-4 py-2.5 font-medium">{t('common.status')}</th>
+                                <th className="px-4 py-2.5 font-medium">{t('common.date')}</th>
                                 <th className="px-4 py-2.5" />
                             </tr>
                         </thead>
@@ -144,7 +148,7 @@ export default function Index({ posts, counts, filters, kind }: Props) {
                                                 rel="noreferrer"
                                                 className="text-xs text-slate-500 hover:text-slate-900"
                                             >
-                                                View ↗
+                                                {t('posts.view')} ↗
                                             </a>
                                         ) : (
                                             <a
@@ -153,7 +157,7 @@ export default function Index({ posts, counts, filters, kind }: Props) {
                                                 rel="noreferrer"
                                                 className="text-xs text-slate-500 hover:text-slate-900"
                                             >
-                                                Preview ↗
+                                                {t('posts.preview')} ↗
                                             </a>
                                         )}
                                     </td>

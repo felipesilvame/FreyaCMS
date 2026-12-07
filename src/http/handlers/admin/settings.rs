@@ -3,6 +3,7 @@ use laravel::prelude::*;
 use serde_json::json;
 
 use crate::models::{Post, PostKind, PostStatus, SitePolicy, SiteSettings, User};
+use crate::support::trans;
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -62,7 +63,7 @@ pub async fn update(
 
     settings.save().await?;
 
-    inertia::flash("toast", "Settings saved.")?;
+    inertia::flash("toast", trans("Settings saved."))?;
 
     Ok(Redirect::back())
 }

@@ -1,5 +1,6 @@
 import { useForm, usePage } from '@inertiajs/react';
 import { Button, Card, Checkbox, Field, Input, PageHeader, Select } from '@/components/ui';
+import { useI18n } from '@/i18n';
 import AdminLayout from '@/layouts/AdminLayout';
 import type { PostStatus, SharedProps } from '@/types';
 
@@ -9,6 +10,7 @@ interface Props {
 
 export default function Show({ pages }: Props) {
     const { site } = usePage<SharedProps>().props;
+    const { t } = useI18n();
 
     const form = useForm({
         site_title: site.site_title,
@@ -32,33 +34,33 @@ export default function Show({ pages }: Props) {
 
     return (
         <form onSubmit={submit} className="flex max-w-3xl flex-col gap-6">
-            <PageHeader title="Settings" description="General options for the whole site." />
+            <PageHeader title={t('settings.title')} description={t('settings.intro')} />
 
-            <Card title="General">
+            <Card title={t('settings.general')}>
                 <div className="flex flex-col gap-4">
-                    <Field label="Site title" error={errors.site_title}>
+                    <Field label={t('settings.site_title')} error={errors.site_title}>
                         <Input
                             value={data.site_title}
                             onChange={(event) => setData('site_title', event.target.value)}
                             required
                         />
                     </Field>
-                    <Field label="Tagline" hint="A few words describing the site." error={errors.tagline}>
+                    <Field label={t('settings.tagline')} hint={t('settings.tagline_hint')} error={errors.tagline}>
                         <Input value={data.tagline} onChange={(event) => setData('tagline', event.target.value)} />
                     </Field>
                     <Checkbox
-                        label="Show author names on posts"
+                        label={t('settings.show_author')}
                         checked={data.show_author}
                         onChange={(event) => setData('show_author', event.target.checked)}
                     />
                 </div>
             </Card>
 
-            <Card title="Reading">
+            <Card title={t('settings.reading')}>
                 <div className="flex flex-col gap-4">
                     <Field
-                        label="Front page"
-                        hint="Show a static page instead of the latest posts."
+                        label={t('settings.front_page')}
+                        hint={t('settings.front_page_hint')}
                         error={errors.front_page_id}
                     >
                         <Select
@@ -67,16 +69,16 @@ export default function Show({ pages }: Props) {
                                 setData('front_page_id', event.target.value ? Number(event.target.value) : null)
                             }
                         >
-                            <option value="">Latest posts</option>
+                            <option value="">{t('settings.latest_posts')}</option>
                             {pages.map((page) => (
                                 <option key={page.id} value={page.id}>
                                     {page.title}
-                                    {page.status !== 'published' ? ` (${page.status})` : ''}
+                                    {page.status !== 'published' ? ` (${t(`status.${page.status}`)})` : ''}
                                 </option>
                             ))}
                         </Select>
                     </Field>
-                    <Field label="Posts per page" error={errors.posts_per_page}>
+                    <Field label={t('settings.posts_per_page')} error={errors.posts_per_page}>
                         <Input
                             type="number"
                             min={1}
@@ -89,23 +91,23 @@ export default function Show({ pages }: Props) {
                 </div>
             </Card>
 
-            <Card title="Discussion">
+            <Card title={t('settings.discussion')}>
                 <div className="flex flex-col gap-4">
                     <Checkbox
-                        label="Enable comments"
-                        description="Comments are off by default. Turn them on to let readers discuss posts."
+                        label={t('settings.comments_enabled')}
+                        description={t('settings.comments_enabled_hint')}
                         checked={data.comments_enabled}
                         onChange={(event) => setData('comments_enabled', event.target.checked)}
                     />
                     <Checkbox
-                        label="Hold comments for moderation"
-                        description="New comments wait for an editor's approval before they appear."
+                        label={t('settings.moderation')}
+                        description={t('settings.moderation_hint')}
                         checked={data.comment_moderation}
                         disabled={!data.comments_enabled}
                         onChange={(event) => setData('comment_moderation', event.target.checked)}
                     />
                     <Checkbox
-                        label="Allow comments from visitors who are not signed in"
+                        label={t('settings.guest_comments')}
                         checked={data.allow_guest_comments}
                         disabled={!data.comments_enabled}
                         onChange={(event) => setData('allow_guest_comments', event.target.checked)}
@@ -113,10 +115,10 @@ export default function Show({ pages }: Props) {
                 </div>
             </Card>
 
-            <Card title="Membership">
+            <Card title={t('settings.membership')}>
                 <Checkbox
-                    label="Anyone can register"
-                    description="New accounts start as subscribers."
+                    label={t('settings.registration')}
+                    description={t('settings.registration_hint')}
                     checked={data.registration_enabled}
                     onChange={(event) => setData('registration_enabled', event.target.checked)}
                 />
@@ -124,7 +126,7 @@ export default function Show({ pages }: Props) {
 
             <div>
                 <Button type="submit" disabled={processing}>
-                    {processing ? 'Saving…' : 'Save settings'}
+                    {processing ? t('common.saving') : t('settings.save')}
                 </Button>
             </div>
         </form>

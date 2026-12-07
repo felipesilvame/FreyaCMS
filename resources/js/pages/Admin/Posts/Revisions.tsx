@@ -3,7 +3,8 @@ import { useState } from 'react';
 import BlockRenderer from '@/components/BlockRenderer';
 import { Button, Card, EmptyState, PageHeader } from '@/components/ui';
 import AdminLayout from '@/layouts/AdminLayout';
-import { cn, formatDate } from '@/lib/utils';
+import { useI18n } from '@/i18n';
+import { cn } from '@/lib/utils';
 import type { Post, PostRevision } from '@/types';
 
 interface Props {
@@ -13,11 +14,12 @@ interface Props {
 }
 
 export default function Revisions({ post, revisions, can_restore }: Props) {
+    const { t, formatDate } = useI18n();
     const [selected, setSelected] = useState<PostRevision | null>(revisions[0] ?? null);
     const editUrl = post.kind === 'page' ? `/admin/pages/${post.id}/edit` : `/admin/posts/${post.id}/edit`;
 
     const restore = (revision: PostRevision) => {
-        if (window.confirm('Restore this revision? The current content is saved as a new revision first.')) {
+        if (window.confirm(t('revisions.confirm_restore'))) {
             router.put(`/admin/posts/${post.id}/revisions/${revision.id}`);
         }
     };
@@ -25,17 +27,17 @@ export default function Revisions({ post, revisions, can_restore }: Props) {
     return (
         <>
             <PageHeader
-                title={`Revisions: ${post.title}`}
-                description="Every save keeps the previous version. Pick one to compare and roll back."
+                title={t('revisions.title', { title: post.title })}
+                description={t('revisions.intro')}
                 actions={
                     <Link href={editUrl} className="text-sm text-slate-600 underline">
-                        Back to editor
+                        {t('common.back_to_editor')}
                     </Link>
                 }
             />
 
             {revisions.length === 0 ? (
-                <EmptyState title="No revisions yet">Revisions appear after the content changes.</EmptyState>
+                <EmptyState title={t('revisions.empty')}>{t('revisions.empty_hint')}</EmptyState>
             ) : (
                 <div className="grid gap-6 lg:grid-cols-[280px_minmax(0,1fr)]">
                     <ol className="flex flex-col gap-1">
@@ -52,10 +54,13 @@ export default function Revisions({ post, revisions, can_restore }: Props) {
                                     )}
                                 >
                                     <span className="block font-medium text-slate-900">
-                                        {index === 0 ? 'Latest revision' : `Revision ${revisions.length - index}`}
+                                        {index === 0
+                                            ? t('revisions.latest')
+                                            : t('revisions.numbered', { number: revisions.length - index })}
                                     </span>
                                     <span className="block text-xs text-slate-500">
-                                        {revision.user?.name ?? 'Unknown'} · {formatDate(revision.created_at, true)}
+                                        {revision.user?.name ?? t('common.unknown')} ·{' '}
+                                        {formatDate(revision.created_at, true)}
                                     </span>
                                 </button>
                             </li>
@@ -68,7 +73,7 @@ export default function Revisions({ post, revisions, can_restore }: Props) {
                             actions={
                                 can_restore ? (
                                     <Button variant="secondary" onClick={() => restore(selected)}>
-                                        Restore this revision
+                                        {t('revisions.restore')}
                                     </Button>
                                 ) : undefined
                             }
@@ -76,7 +81,7 @@ export default function Revisions({ post, revisions, can_restore }: Props) {
                             <div className="grid gap-6 md:grid-cols-2">
                                 <div>
                                     <h3 className="mb-2 text-xs font-semibold text-slate-500 uppercase">
-                                        This revision
+                                        {t('revisions.this_revision')}
                                     </h3>
                                     {selected.excerpt && (
                                         <p className="mb-3 text-sm text-slate-500 italic">{selected.excerpt}</p>
@@ -87,7 +92,7 @@ export default function Revisions({ post, revisions, can_restore }: Props) {
                                 </div>
                                 <div>
                                     <h3 className="mb-2 text-xs font-semibold text-slate-500 uppercase">
-                                        Current content
+                                        {t('revisions.current_content')}
                                     </h3>
                                     {post.excerpt && (
                                         <p className="mb-3 text-sm text-slate-500 italic">{post.excerpt}</p>

@@ -4,7 +4,8 @@ import { ImageEditor, KindSelect, MediaGrid, MediaThumb, Uploader } from '@/comp
 import Pagination from '@/components/Pagination';
 import { Button, EmptyState, Field, Input, Modal, PageHeader, Textarea } from '@/components/ui';
 import AdminLayout from '@/layouts/AdminLayout';
-import { formatBytes, formatDate, mediaUrl } from '@/lib/utils';
+import { useI18n } from '@/i18n';
+import { formatBytes, mediaUrl } from '@/lib/utils';
 import type { Media, Paginated } from '@/types';
 
 interface Props {
@@ -14,6 +15,7 @@ interface Props {
 }
 
 export default function Index({ media, filters, can_upload }: Props) {
+    const { t, formatDate } = useI18n();
     const [selected, setSelected] = useState<Media | null>(null);
     const [query, setQuery] = useState(filters.q);
 
@@ -27,14 +29,14 @@ export default function Index({ media, filters, can_upload }: Props) {
     const refresh = () => router.reload({ only: ['media'] });
 
     const destroy = (item: Media) => {
-        if (window.confirm(`Delete "${item.file_name}"? Posts using it keep a broken link.`)) {
+        if (window.confirm(t('media.confirm_delete', { name: item.file_name }))) {
             router.delete(`/admin/media/${item.id}`, { onSuccess: () => setSelected(null) });
         }
     };
 
     return (
         <>
-            <PageHeader title="Media library" description="Images, audio, video and documents used across the site." />
+            <PageHeader title={t('media.title')} description={t('media.intro')} />
 
             {can_upload && (
                 <div className="mb-6">
@@ -53,20 +55,20 @@ export default function Index({ media, filters, can_upload }: Props) {
                 >
                     <Input
                         type="search"
-                        placeholder="Search files…"
+                        placeholder={t('media.search')}
                         value={query}
                         onChange={(event) => setQuery(event.target.value)}
                         className="w-56"
                     />
                     <Button variant="secondary" type="submit">
-                        Search
+                        {t('common.search')}
                     </Button>
                 </form>
-                <p className="ml-auto text-sm text-slate-500">{media.total} files</p>
+                <p className="ml-auto text-sm text-slate-500">{t('media.count', { count: media.total })}</p>
             </div>
 
             {media.data.length === 0 ? (
-                <EmptyState title="No files found" />
+                <EmptyState title={t('media.empty')} />
             ) : (
                 <MediaGrid items={media.data} selectedId={selected?.id} onSelect={setSelected} />
             )}
@@ -89,26 +91,30 @@ export default function Index({ media, filters, can_upload }: Props) {
                                 )}
                             </div>
                             <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs text-slate-600">
-                                <dt className="font-medium">File</dt>
+                                <dt className="font-medium">{t('media.file')}</dt>
                                 <dd className="truncate">{selected.file_name}</dd>
-                                <dt className="font-medium">Type</dt>
+                                <dt className="font-medium">{t('media.type')}</dt>
                                 <dd>{selected.mime_type}</dd>
-                                <dt className="font-medium">Size</dt>
+                                <dt className="font-medium">{t('media.size')}</dt>
                                 <dd>{formatBytes(selected.size)}</dd>
                                 {selected.width && (
                                     <>
-                                        <dt className="font-medium">Dimensions</dt>
+                                        <dt className="font-medium">{t('media.dimensions')}</dt>
                                         <dd>
                                             {selected.width} × {selected.height}
                                         </dd>
                                     </>
                                 )}
-                                <dt className="font-medium">Uploaded</dt>
+                                <dt className="font-medium">{t('media.uploaded')}</dt>
                                 <dd>
-                                    {formatDate(selected.created_at, true)}
-                                    {selected.user ? ` by ${selected.user.name}` : ''}
+                                    {selected.user
+                                        ? t('media.uploaded_by', {
+                                              date: formatDate(selected.created_at, true),
+                                              name: selected.user.name,
+                                          })
+                                        : formatDate(selected.created_at, true)}
                                 </dd>
-                                <dt className="font-medium">URL</dt>
+                                <dt className="font-medium">{t('media.url')}</dt>
                                 <dd>
                                     <a
                                         href={mediaUrl(selected)}
@@ -123,7 +129,7 @@ export default function Index({ media, filters, can_upload }: Props) {
                             {selected.kind === 'image' && (
                                 <details className="rounded-md border border-slate-200">
                                     <summary className="cursor-pointer px-3 py-2 text-sm font-medium text-slate-800">
-                                        Edit image
+                                        {t('media.edit_image')}
                                     </summary>
                                     <div className="border-t border-slate-200 p-3">
                                         <ImageEditor
@@ -148,25 +154,25 @@ export default function Index({ media, filters, can_upload }: Props) {
                             >
                                 {({ errors, processing }) => (
                                     <>
-                                        <Field label="Title" error={errors.title}>
+                                        <Field label={t('common.title')} error={errors.title}>
                                             <Input name="title" defaultValue={selected.title ?? ''} />
                                         </Field>
                                         <Field
-                                            label="Alt text"
-                                            hint="Describes the image for screen readers."
+                                            label={t('common.alt_text')}
+                                            hint={t('media.alt_hint')}
                                             error={errors.alt}
                                         >
                                             <Input name="alt" defaultValue={selected.alt ?? ''} />
                                         </Field>
-                                        <Field label="Caption" error={errors.caption}>
+                                        <Field label={t('common.caption')} error={errors.caption}>
                                             <Textarea name="caption" defaultValue={selected.caption ?? ''} rows={3} />
                                         </Field>
                                         <div className="flex items-center justify-between">
                                             <Button type="submit" disabled={processing}>
-                                                Save details
+                                                {t('media.save_details')}
                                             </Button>
                                             <Button variant="danger" onClick={() => destroy(selected)}>
-                                                Delete file
+                                                {t('media.delete_file')}
                                             </Button>
                                         </div>
                                     </>

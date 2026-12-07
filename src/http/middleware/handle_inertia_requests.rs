@@ -4,6 +4,7 @@ use serde_json::json;
 
 use crate::actions::menus;
 use crate::models::{CategoryPolicy, CommentPolicy, MediaPolicy, PostPolicy, SitePolicy, SiteSettings, User};
+use crate::support::Locale;
 
 pub struct HandleInertiaRequests;
 
@@ -30,6 +31,7 @@ impl inertia::Middleware for HandleInertiaRequests {
             auth => json!({ "user": user, "can": can }),
             site,
             menus,
+            locale => Locale::of(request),
             status => request.session().ok().and_then(|session| session.get::<String>("status")),
         })
     }

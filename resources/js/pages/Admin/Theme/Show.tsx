@@ -1,21 +1,23 @@
 import { useForm, usePage } from '@inertiajs/react';
 import { Button, Card, Field, Input, PageHeader, Textarea } from '@/components/ui';
+import { useI18n } from '@/i18n';
 import AdminLayout from '@/layouts/AdminLayout';
-import { capitalize, cn } from '@/lib/utils';
-import type { SharedProps } from '@/types';
+import { cn } from '@/lib/utils';
+import type { FontName, SharedProps, ThemeName } from '@/types';
 
 interface Props {
-    themes: { name: string; description: string }[];
+    themes: { name: ThemeName }[];
 }
 
-const fonts = [
-    { value: 'sans', label: 'Sans-serif', className: 'font-sans' },
-    { value: 'serif', label: 'Serif', className: 'font-serif' },
-    { value: 'mono', label: 'Monospace', className: 'font-mono' },
+const fonts: { value: FontName; className: string }[] = [
+    { value: 'sans', className: 'font-sans' },
+    { value: 'serif', className: 'font-serif' },
+    { value: 'mono', className: 'font-mono' },
 ];
 
 export default function Show({ themes }: Props) {
     const { site } = usePage<SharedProps>().props;
+    const { t } = useI18n();
 
     const form = useForm({
         theme: site.theme,
@@ -34,9 +36,9 @@ export default function Show({ themes }: Props) {
 
     return (
         <form onSubmit={submit} className="flex max-w-4xl flex-col gap-6">
-            <PageHeader title="Theme" description="Change how the site looks without touching any content." />
+            <PageHeader title={t('theme.title')} description={t('theme.intro')} />
 
-            <Card title="Theme">
+            <Card title={t('theme.title')}>
                 <div className="grid gap-3 sm:grid-cols-2">
                     {themes.map((theme) => (
                         <label
@@ -58,9 +60,11 @@ export default function Show({ themes }: Props) {
                             />
                             <span className="flex-1">
                                 <span className="block text-sm font-semibold text-slate-900">
-                                    {capitalize(theme.name)}
+                                    {t(`theme.themes.${theme.name}.name`)}
                                 </span>
-                                <span className="block text-xs text-slate-500">{theme.description}</span>
+                                <span className="block text-xs text-slate-500">
+                                    {t(`theme.themes.${theme.name}.description`)}
+                                </span>
                                 <span
                                     data-theme={theme.name}
                                     style={{ '--accent': data.accent_color } as React.CSSProperties}
@@ -77,16 +81,16 @@ export default function Show({ themes }: Props) {
                 {errors.theme && <p className="mt-2 text-xs text-red-600">{errors.theme}</p>}
             </Card>
 
-            <Card title="Typography and color">
+            <Card title={t('theme.typography')}>
                 <div className="grid gap-4 sm:grid-cols-2">
-                    <Field label="Accent color" error={errors.accent_color}>
+                    <Field label={t('theme.accent_color')} error={errors.accent_color}>
                         <div className="flex items-center gap-2">
                             <input
                                 type="color"
                                 value={data.accent_color}
                                 onChange={(event) => setData('accent_color', event.target.value)}
                                 className="h-9 w-12 rounded border border-slate-300"
-                                aria-label="Pick accent color"
+                                aria-label={t('theme.pick_accent_color')}
                             />
                             <Input
                                 value={data.accent_color}
@@ -95,7 +99,7 @@ export default function Show({ themes }: Props) {
                             />
                         </div>
                     </Field>
-                    <Field label="Font" error={errors.font}>
+                    <Field label={t('theme.font')} error={errors.font}>
                         <div className="flex flex-col gap-2">
                             {fonts.map((font) => (
                                 <label
@@ -109,7 +113,7 @@ export default function Show({ themes }: Props) {
                                         checked={data.font === font.value}
                                         onChange={() => setData('font', font.value)}
                                     />
-                                    {font.label}
+                                    {t(`theme.fonts.${font.value}`)}
                                 </label>
                             ))}
                         </div>
@@ -117,12 +121,8 @@ export default function Show({ themes }: Props) {
                 </div>
             </Card>
 
-            <Card title="Footer">
-                <Field
-                    label="Footer text"
-                    hint="Shown at the bottom of every page. Defaults to a copyright line."
-                    error={errors.footer_text}
-                >
+            <Card title={t('theme.footer')}>
+                <Field label={t('theme.footer_text')} hint={t('theme.footer_text_hint')} error={errors.footer_text}>
                     <Textarea
                         value={data.footer_text}
                         onChange={(event) => setData('footer_text', event.target.value)}
@@ -133,7 +133,7 @@ export default function Show({ themes }: Props) {
 
             <div>
                 <Button type="submit" disabled={processing}>
-                    {processing ? 'Saving…' : 'Save theme'}
+                    {processing ? t('common.saving') : t('theme.save')}
                 </Button>
             </div>
         </form>

@@ -1,23 +1,25 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { MediaPicker } from '@/components/MediaLibrary';
 import { Button, Field, Input, Select, Textarea, inputClass } from '@/components/ui';
+import { useI18n } from '@/i18n';
+import type { MessageKey } from '@/i18n';
 import { cn, mediaUrl, newId } from '@/lib/utils';
 import type { Block, BlockType, ButtonAlign, ButtonVariant, Media } from '@/types';
 
-const blockTypes: { type: BlockType; label: string; hint: string }[] = [
-    { type: 'paragraph', label: 'Paragraph', hint: 'Rich text, lists, quotes' },
-    { type: 'heading', label: 'Heading', hint: 'Section title' },
-    { type: 'image', label: 'Image', hint: 'From the media library' },
-    { type: 'list', label: 'List', hint: 'Bulleted or numbered' },
-    { type: 'quote', label: 'Quote', hint: 'Pull quote with citation' },
-    { type: 'code', label: 'Code', hint: 'Preformatted snippet' },
-    { type: 'embed', label: 'Embed', hint: 'YouTube or Vimeo' },
-    { type: 'button', label: 'Button', hint: 'Call to action' },
-    { type: 'html', label: 'HTML', hint: 'Custom markup' },
-    { type: 'separator', label: 'Separator', hint: 'Horizontal rule' },
+const blockTypes: BlockType[] = [
+    'paragraph',
+    'heading',
+    'image',
+    'list',
+    'quote',
+    'code',
+    'embed',
+    'button',
+    'html',
+    'separator',
 ];
 
-export function blankBlock(type: BlockType): Block {
+export function blankBlock(type: BlockType, buttonText: string): Block {
     const id = newId();
 
     switch (type) {
@@ -38,26 +40,21 @@ export function blankBlock(type: BlockType): Block {
         case 'html':
             return { type, id, html: '' };
         case 'button':
-            return { type, id, text: 'Learn more', url: '', align: 'left', variant: 'primary', full_width: false };
+            return { type, id, text: buttonText, url: '', align: 'left', variant: 'primary', full_width: false };
         case 'separator':
             return { type, id };
     }
 }
 
-const blockFormats = [
-    { value: 'p', label: 'Paragraph' },
-    { value: 'h2', label: 'Heading 2' },
-    { value: 'h3', label: 'Heading 3' },
-    { value: 'h4', label: 'Heading 4' },
-];
+const blockFormats = ['p', 'h2', 'h3', 'h4'];
 
 // execCommand('fontSize') only knows the seven legacy HTML sizes.
-const fontSizes = [
-    { value: '2', label: 'Small' },
-    { value: '3', label: 'Normal' },
-    { value: '4', label: 'Large' },
-    { value: '5', label: 'X-Large' },
-    { value: '6', label: 'XX-Large' },
+const fontSizes: { value: string; label: MessageKey }[] = [
+    { value: '2', label: 'editor.sizes.small' },
+    { value: '3', label: 'editor.sizes.normal' },
+    { value: '4', label: 'editor.sizes.large' },
+    { value: '5', label: 'editor.sizes.x_large' },
+    { value: '6', label: 'editor.sizes.xx_large' },
 ];
 
 type Formats = {
@@ -150,6 +147,7 @@ function RichText({
     placeholder?: string;
     className?: string;
 }) {
+    const { t } = useI18n();
     const ref = useRef<HTMLDivElement>(null);
     const selection = useRef<Range | null>(null);
     const [formats, setFormats] = useState<Formats>(noFormats);
@@ -198,50 +196,67 @@ function RichText({
     };
 
     const link = () => {
-        const url = window.prompt('Link URL');
+        const url = window.prompt(t('editor.link_prompt'));
         if (url) exec('createLink', url);
     };
 
     const isQuote = formats.block === 'blockquote';
 
+    const formatLabel = (format: string) =>
+        format === 'p' ? t('editor.blocks.paragraph.label') : t('editor.heading_level', { level: format.slice(1) });
+
     return (
         <div>
-            <div className="mb-1 flex flex-wrap items-center gap-1 text-xs" role="toolbar" aria-label="Formatting">
+            <div
+                className="mb-1 flex flex-wrap items-center gap-1 text-xs"
+                role="toolbar"
+                aria-label={t('editor.formatting')}
+            >
                 <select
-                    aria-label="Text style"
+                    aria-label={t('editor.text_style')}
                     className={toolbarSelect}
-                    value={blockFormats.some((f) => f.value === formats.block) ? formats.block : 'p'}
+                    value={blockFormats.includes(formats.block) ? formats.block : 'p'}
                     onChange={(e) => exec('formatBlock', e.target.value)}
                 >
                     {blockFormats.map((format) => (
-                        <option key={format.value} value={format.value}>
-                            {format.label}
+                        <option key={format} value={format}>
+                            {formatLabel(format)}
                         </option>
                     ))}
                 </select>
                 <select
-                    aria-label="Font size"
+                    aria-label={t('editor.font_size')}
                     className={toolbarSelect}
                     value={fontSizes.some((s) => s.value === formats.fontSize) ? formats.fontSize : '3'}
                     onChange={(e) => exec('fontSize', e.target.value, { css: true })}
                 >
                     {fontSizes.map((size) => (
                         <option key={size.value} value={size.value}>
-                            {size.label}
+                            {t(size.label)}
                         </option>
                     ))}
                 </select>
 
                 <ToolbarDivider />
 
-                <ToolButton label="Bold" active={formats.bold} onClick={() => exec('bold')} className="font-bold">
+                <ToolButton
+                    label={t('editor.bold')}
+                    active={formats.bold}
+                    onClick={() => exec('bold')}
+                    className="font-bold"
+                >
                     B
                 </ToolButton>
-                <ToolButton label="Italic" active={formats.italic} onClick={() => exec('italic')} className="italic">
+                <ToolButton
+                    label={t('editor.italic')}
+                    active={formats.italic}
+                    onClick={() => exec('italic')}
+                    className="italic"
+                >
                     I
                 </ToolButton>
                 <ToolButton
-                    label="Underline"
+                    label={t('editor.underline')}
                     active={formats.underline}
                     onClick={() => exec('underline')}
                     className="underline"
@@ -249,7 +264,7 @@ function RichText({
                     U
                 </ToolButton>
                 <ToolButton
-                    label="Strikethrough"
+                    label={t('editor.strikethrough')}
                     active={formats.strikeThrough}
                     onClick={() => exec('strikeThrough')}
                     className="line-through"
@@ -257,14 +272,14 @@ function RichText({
                     S
                 </ToolButton>
                 <span className="flex items-center gap-0.5">
-                    <ToolButton label="Apply font color" onClick={() => exec('foreColor', color, { css: true })}>
+                    <ToolButton label={t('editor.apply_color')} onClick={() => exec('foreColor', color, { css: true })}>
                         <span className="border-b-[3px] px-0.5 font-semibold" style={{ borderColor: color }}>
                             A
                         </span>
                     </ToolButton>
                     <input
                         type="color"
-                        aria-label="Pick font color"
+                        aria-label={t('editor.pick_color')}
                         value={color}
                         onChange={(e) => {
                             setColor(e.target.value);
@@ -277,37 +292,37 @@ function RichText({
                 <ToolbarDivider />
 
                 <ToolButton
-                    label="Bulleted list"
+                    label={t('editor.bulleted_list')}
                     active={formats.insertUnorderedList}
                     onClick={() => exec('insertUnorderedList')}
                 >
-                    • List
+                    • {t('editor.list_mark')}
                 </ToolButton>
                 <ToolButton
-                    label="Numbered list"
+                    label={t('editor.numbered_list')}
                     active={formats.insertOrderedList}
                     onClick={() => exec('insertOrderedList')}
                 >
-                    1. List
+                    1. {t('editor.list_mark')}
                 </ToolButton>
                 <ToolButton
-                    label="Quote"
+                    label={t('editor.blocks.quote.label')}
                     active={isQuote}
                     onClick={() => exec('formatBlock', isQuote ? 'p' : 'blockquote')}
                 >
-                    “ Quote
+                    “ {t('editor.blocks.quote.label')}
                 </ToolButton>
 
                 <ToolbarDivider />
 
-                <ToolButton label="Link" onClick={link}>
-                    Link
+                <ToolButton label={t('editor.link')} onClick={link}>
+                    {t('editor.link')}
                 </ToolButton>
-                <ToolButton label="Unlink" onClick={() => exec('unlink')}>
-                    Unlink
+                <ToolButton label={t('editor.unlink')} onClick={() => exec('unlink')}>
+                    {t('editor.unlink')}
                 </ToolButton>
-                <ToolButton label="Clear formatting" onClick={() => exec('removeFormat')}>
-                    Clear
+                <ToolButton label={t('editor.clear_formatting')} onClick={() => exec('removeFormat')}>
+                    {t('editor.clear')}
                 </ToolButton>
             </div>
             <div
@@ -336,13 +351,15 @@ function BlockFields({
     onChange: (block: Block) => void;
     onPickImage: () => void;
 }) {
+    const { t } = useI18n();
+
     switch (block.type) {
         case 'paragraph':
             return (
                 <RichText
                     html={block.html}
                     onChange={(html) => onChange({ ...block, html })}
-                    placeholder="Start writing…"
+                    placeholder={t('editor.start_writing')}
                 />
             );
         case 'heading':
@@ -360,7 +377,7 @@ function BlockFields({
                     <Input
                         value={block.text}
                         onChange={(e) => onChange({ ...block, text: e.target.value })}
-                        placeholder="Heading text"
+                        placeholder={t('editor.heading_placeholder')}
                         className="text-lg font-semibold"
                     />
                 </div>
@@ -372,17 +389,17 @@ function BlockFields({
                         {block.url ? (
                             <img src={block.url} alt={block.alt} className="max-h-40 rounded object-contain" />
                         ) : (
-                            <p className="text-xs text-slate-500">No image selected</p>
+                            <p className="text-xs text-slate-500">{t('editor.no_image')}</p>
                         )}
                         <Button variant="secondary" onClick={onPickImage}>
-                            {block.url ? 'Replace' : 'Choose image'}
+                            {block.url ? t('common.replace') : t('common.choose_image')}
                         </Button>
                     </div>
                     <div className="flex flex-1 flex-col gap-2">
-                        <Field label="Alt text" hint="Describe the image for screen readers and search engines.">
+                        <Field label={t('common.alt_text')} hint={t('editor.image_alt_hint')}>
                             <Input value={block.alt} onChange={(e) => onChange({ ...block, alt: e.target.value })} />
                         </Field>
-                        <Field label="Caption">
+                        <Field label={t('common.caption')}>
                             <Input
                                 value={block.caption}
                                 onChange={(e) => onChange({ ...block, caption: e.target.value })}
@@ -397,13 +414,13 @@ function BlockFields({
                     <Textarea
                         value={block.text}
                         onChange={(e) => onChange({ ...block, text: e.target.value })}
-                        placeholder="Quote"
+                        placeholder={t('editor.blocks.quote.label')}
                         className="italic"
                     />
                     <Input
                         value={block.cite}
                         onChange={(e) => onChange({ ...block, cite: e.target.value })}
-                        placeholder="Citation (optional)"
+                        placeholder={t('editor.citation_placeholder')}
                     />
                 </div>
             );
@@ -416,7 +433,7 @@ function BlockFields({
                             checked={block.ordered}
                             onChange={(e) => onChange({ ...block, ordered: e.target.checked })}
                         />{' '}
-                        Numbered list
+                        {t('editor.numbered_list')}
                     </label>
                     {block.items.map((item, index) => (
                         <div key={index} className="flex items-center gap-2">
@@ -442,7 +459,7 @@ function BlockFields({
                             />
                             <Button
                                 variant="ghost"
-                                aria-label="Remove item"
+                                aria-label={t('editor.remove_item')}
                                 disabled={block.items.length === 1}
                                 onClick={() => onChange({ ...block, items: block.items.filter((_, i) => i !== index) })}
                             >
@@ -455,7 +472,7 @@ function BlockFields({
                         className="self-start"
                         onClick={() => onChange({ ...block, items: [...block.items, ''] })}
                     >
-                        + Add item
+                        + {t('editor.add_item')}
                     </Button>
                 </div>
             );
@@ -465,7 +482,7 @@ function BlockFields({
                     <Input
                         value={block.language}
                         onChange={(e) => onChange({ ...block, language: e.target.value })}
-                        placeholder="Language (e.g. rust)"
+                        placeholder={t('editor.language_placeholder')}
                         className="w-48"
                     />
                     <Textarea
@@ -479,7 +496,7 @@ function BlockFields({
             );
         case 'embed':
             return (
-                <Field label="Video URL" hint="Paste a YouTube or Vimeo link. Other hosts are not embedded.">
+                <Field label={t('editor.video_url')} hint={t('editor.video_url_hint')}>
                     <Input
                         type="url"
                         value={block.url}
@@ -490,7 +507,7 @@ function BlockFields({
             );
         case 'html':
             return (
-                <Field label="HTML" hint="Scripts, styles and event handlers are removed when saving.">
+                <Field label={t('editor.blocks.html.label')} hint={t('editor.html_hint')}>
                     <Textarea
                         value={block.html}
                         onChange={(e) => onChange({ ...block, html: e.target.value })}
@@ -507,34 +524,34 @@ function BlockFields({
                         <Input
                             value={block.text}
                             onChange={(e) => onChange({ ...block, text: e.target.value })}
-                            placeholder="Button label"
+                            placeholder={t('editor.button_label')}
                         />
                         <Input
                             value={block.url}
                             onChange={(e) => onChange({ ...block, url: e.target.value })}
-                            placeholder="https://… or /page"
+                            placeholder={t('editor.button_url_placeholder')}
                         />
                     </div>
                     <div className="grid gap-2 sm:grid-cols-3 sm:items-end">
-                        <Field label="Position">
+                        <Field label={t('editor.position')}>
                             <Select
                                 value={block.align ?? 'left'}
                                 onChange={(e) => onChange({ ...block, align: e.target.value as ButtonAlign })}
                             >
-                                <option value="left">Left</option>
-                                <option value="center">Center</option>
-                                <option value="right">Right</option>
+                                <option value="left">{t('editor.align.left')}</option>
+                                <option value="center">{t('editor.align.center')}</option>
+                                <option value="right">{t('editor.align.right')}</option>
                             </Select>
                         </Field>
-                        <Field label="Variant">
+                        <Field label={t('editor.variant')}>
                             <Select
                                 value={block.variant ?? 'primary'}
                                 onChange={(e) => onChange({ ...block, variant: e.target.value as ButtonVariant })}
                             >
-                                <option value="primary">Primary</option>
-                                <option value="secondary">Secondary</option>
-                                <option value="outline">Outline</option>
-                                <option value="ghost">Ghost</option>
+                                <option value="primary">{t('editor.variants.primary')}</option>
+                                <option value="secondary">{t('editor.variants.secondary')}</option>
+                                <option value="outline">{t('editor.variants.outline')}</option>
+                                <option value="ghost">{t('editor.variants.ghost')}</option>
                             </Select>
                         </Field>
                         <label className="flex items-center gap-2 pb-2 text-sm">
@@ -543,7 +560,7 @@ function BlockFields({
                                 checked={block.full_width ?? false}
                                 onChange={(e) => onChange({ ...block, full_width: e.target.checked })}
                             />
-                            Full width
+                            {t('editor.full_width')}
                         </label>
                     </div>
                 </div>
@@ -554,6 +571,7 @@ function BlockFields({
 }
 
 function AddBlockMenu({ onAdd }: { onAdd: (type: BlockType) => void }) {
+    const { t } = useI18n();
     const [open, setOpen] = useState(false);
 
     return (
@@ -564,22 +582,24 @@ function AddBlockMenu({ onAdd }: { onAdd: (type: BlockType) => void }) {
                 className="rounded-full border border-slate-300 bg-white px-3 py-1 text-xs font-medium text-slate-600 shadow-sm hover:border-slate-900 hover:text-slate-900"
                 aria-expanded={open}
             >
-                + Add block
+                + {t('editor.add_block')}
             </button>
             {open && (
                 <div className="absolute top-full z-20 mt-2 grid w-80 grid-cols-2 gap-1 rounded-lg border border-slate-200 bg-white p-2 shadow-xl">
-                    {blockTypes.map((item) => (
+                    {blockTypes.map((type) => (
                         <button
-                            key={item.type}
+                            key={type}
                             type="button"
                             onClick={() => {
-                                onAdd(item.type);
+                                onAdd(type);
                                 setOpen(false);
                             }}
                             className="rounded-md px-3 py-2 text-left hover:bg-slate-100"
                         >
-                            <span className="block text-sm font-medium text-slate-800">{item.label}</span>
-                            <span className="block text-xs text-slate-500">{item.hint}</span>
+                            <span className="block text-sm font-medium text-slate-800">
+                                {t(`editor.blocks.${type}.label`)}
+                            </span>
+                            <span className="block text-xs text-slate-500">{t(`editor.blocks.${type}.hint`)}</span>
                         </button>
                     ))}
                 </div>
@@ -589,13 +609,14 @@ function AddBlockMenu({ onAdd }: { onAdd: (type: BlockType) => void }) {
 }
 
 export default function BlockEditor({ blocks, onChange }: { blocks: Block[]; onChange: (blocks: Block[]) => void }) {
+    const { t } = useI18n();
     const [picking, setPicking] = useState<string | null>(null);
 
     const update = (index: number, block: Block) => onChange(blocks.map((item, i) => (i === index ? block : item)));
     const remove = (index: number) => onChange(blocks.filter((_, i) => i !== index));
     const insert = (index: number, type: BlockType) => {
         const next = [...blocks];
-        next.splice(index, 0, blankBlock(type));
+        next.splice(index, 0, blankBlock(type, t('editor.button_default')));
         onChange(next);
     };
     const move = (index: number, direction: -1 | 1) => {
@@ -627,7 +648,7 @@ export default function BlockEditor({ blocks, onChange }: { blocks: Block[]; onC
         <div className="flex flex-col gap-3">
             {blocks.length === 0 && (
                 <p className="rounded-md border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">
-                    This content is empty. Add your first block below.
+                    {t('editor.empty')}
                 </p>
             )}
 
@@ -635,13 +656,13 @@ export default function BlockEditor({ blocks, onChange }: { blocks: Block[]; onC
                 <div key={block.id} className="group rounded-lg border border-slate-200 bg-white shadow-sm">
                     <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-3 py-1.5">
                         <span className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
-                            {block.type}
+                            {t(`editor.blocks.${block.type}.label`)}
                         </span>
                         <div className="flex items-center gap-1 text-xs">
                             <Button
                                 variant="ghost"
                                 className="px-2 py-1"
-                                aria-label="Move up"
+                                aria-label={t('common.move_up')}
                                 disabled={index === 0}
                                 onClick={() => move(index, -1)}
                             >
@@ -650,7 +671,7 @@ export default function BlockEditor({ blocks, onChange }: { blocks: Block[]; onC
                             <Button
                                 variant="ghost"
                                 className="px-2 py-1"
-                                aria-label="Move down"
+                                aria-label={t('common.move_down')}
                                 disabled={index === blocks.length - 1}
                                 onClick={() => move(index, 1)}
                             >
@@ -659,7 +680,7 @@ export default function BlockEditor({ blocks, onChange }: { blocks: Block[]; onC
                             <Button
                                 variant="ghost"
                                 className="px-2 py-1 text-red-600"
-                                aria-label="Delete block"
+                                aria-label={t('editor.delete_block')}
                                 onClick={() => remove(index)}
                             >
                                 ✕

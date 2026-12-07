@@ -1,8 +1,9 @@
 import { Link, router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import Pagination from '@/components/Pagination';
+import { useI18n } from '@/i18n';
 import SiteLayout from '@/layouts/SiteLayout';
-import { cn, formatDate, isoDate, mediaUrl } from '@/lib/utils';
+import { cn, isoDate, mediaUrl } from '@/lib/utils';
 import type { Category, Paginated, Post, SharedProps } from '@/types';
 
 interface Props {
@@ -14,6 +15,7 @@ interface Props {
 
 function PostCard({ post, variant }: { post: Post; variant: 'list' | 'grid' }) {
     const { site } = usePage<SharedProps>().props;
+    const { t, formatDate } = useI18n();
     const url = `/blog/${post.slug}`;
 
     return (
@@ -65,11 +67,9 @@ function PostCard({ post, variant }: { post: Post; variant: 'list' | 'grid' }) {
                 {post.excerpt && <p className="text-site-muted">{post.excerpt}</p>}
                 <p className="mt-auto flex flex-wrap gap-x-3 text-sm text-site-muted">
                     <time dateTime={isoDate(post.published_at)}>{formatDate(post.published_at)}</time>
-                    {site.show_author && post.author && <span>by {post.author.name}</span>}
+                    {site.show_author && post.author && <span>{t('site.by_author', { name: post.author.name })}</span>}
                     {typeof post.comments_count === 'number' && site.comments_enabled && (
-                        <span>
-                            {post.comments_count} {post.comments_count === 1 ? 'comment' : 'comments'}
-                        </span>
+                        <span>{t('site.comment_count', { count: post.comments_count })}</span>
                     )}
                 </p>
             </div>
@@ -79,6 +79,7 @@ function PostCard({ post, variant }: { post: Post; variant: 'list' | 'grid' }) {
 
 export default function Blog({ posts, categories, filters, archive }: Props) {
     const { site } = usePage<SharedProps>().props;
+    const { t } = useI18n();
     const [query, setQuery] = useState(filters.q);
     const theme = site.theme;
     const sidebar = theme === 'classic' || theme === 'midnight';
@@ -92,8 +93,8 @@ export default function Blog({ posts, categories, filters, archive }: Props) {
     const heading = archive
         ? archive.name
         : filters.q
-          ? `Search results for “${filters.q}”`
-          : site.tagline || 'Latest posts';
+          ? t('site.search_results', { query: filters.q })
+          : site.tagline || t('site.latest_posts');
 
     const searchForm = (
         <form onSubmit={search} role="search" className="flex gap-2">
@@ -101,12 +102,12 @@ export default function Blog({ posts, categories, filters, archive }: Props) {
                 type="search"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
-                placeholder="Search posts…"
-                aria-label="Search posts"
+                placeholder={t('site.search_posts')}
+                aria-label={t('site.search_posts')}
                 className="w-full rounded-md border border-site-border bg-site-bg px-3 py-2 text-sm focus:border-accent focus:outline-none"
             />
             <button type="submit" className="rounded-md bg-accent px-3 py-2 text-sm font-medium text-white">
-                Search
+                {t('common.search')}
             </button>
         </form>
     );
@@ -114,16 +115,20 @@ export default function Blog({ posts, categories, filters, archive }: Props) {
     return (
         <div className={cn('mx-auto w-full px-4 py-10 sm:px-6', theme === 'minimal' ? 'max-w-2xl' : 'max-w-6xl')}>
             <header className="mb-8">
-                {archive && <p className="text-xs font-medium tracking-wide text-accent uppercase">{archive.kind}</p>}
+                {archive && (
+                    <p className="text-xs font-medium tracking-wide text-accent uppercase">
+                        {t(`site.archive.${archive.kind}`)}
+                    </p>
+                )}
                 <h1 className="text-3xl font-semibold tracking-tight">{heading}</h1>
                 {archive?.description && <p className="mt-2 text-site-muted">{archive.description}</p>}
             </header>
 
             <div className={cn(sidebar && 'grid gap-10 lg:grid-cols-[minmax(0,1fr)_260px]')}>
-                <section aria-label="Posts">
+                <section aria-label={t('site.posts_label')}>
                     {posts.data.length === 0 ? (
                         <p className="rounded-lg border border-dashed border-site-border p-10 text-center text-site-muted">
-                            Nothing published here yet.
+                            {t('site.nothing_published')}
                         </p>
                     ) : (
                         <div className={cn(grid ? 'grid gap-6 sm:grid-cols-2 lg:grid-cols-3' : 'flex flex-col gap-10')}>
@@ -136,14 +141,16 @@ export default function Blog({ posts, categories, filters, archive }: Props) {
                 </section>
 
                 {sidebar ? (
-                    <aside className="flex flex-col gap-8" aria-label="Sidebar">
+                    <aside className="flex flex-col gap-8" aria-label={t('site.sidebar')}>
                         <div>
-                            <h2 className="mb-3 text-sm font-semibold tracking-wide uppercase">Search</h2>
+                            <h2 className="mb-3 text-sm font-semibold tracking-wide uppercase">{t('common.search')}</h2>
                             {searchForm}
                         </div>
                         {categories.length > 0 && (
-                            <nav aria-label="Categories">
-                                <h2 className="mb-3 text-sm font-semibold tracking-wide uppercase">Categories</h2>
+                            <nav aria-label={t('common.categories')}>
+                                <h2 className="mb-3 text-sm font-semibold tracking-wide uppercase">
+                                    {t('common.categories')}
+                                </h2>
                                 <ul className="flex flex-col gap-1.5 text-sm">
                                     {categories.map((category) => (
                                         <li key={category.id}>
@@ -160,7 +167,7 @@ export default function Blog({ posts, categories, filters, archive }: Props) {
                     <div className="mt-12 border-t border-site-border pt-6">
                         <div className="mb-4">{searchForm}</div>
                         {categories.length > 0 && (
-                            <nav aria-label="Categories" className="flex flex-wrap gap-2 text-sm">
+                            <nav aria-label={t('common.categories')} className="flex flex-wrap gap-2 text-sm">
                                 {categories.map((category) => (
                                     <Link
                                         key={category.id}

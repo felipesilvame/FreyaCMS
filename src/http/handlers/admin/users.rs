@@ -7,6 +7,7 @@ use serde::Serialize;
 use serde_json::json;
 
 use crate::models::{Role, SitePolicy, User};
+use crate::support::trans;
 
 #[laravel::query]
 #[derive(Serialize)]
@@ -88,7 +89,7 @@ pub async fn store(
     })
     .await?;
 
-    inertia::flash("toast", "User created.")?;
+    inertia::flash("toast", trans("User created."))?;
 
     Ok(redirect!(index))
 }
@@ -121,7 +122,7 @@ pub async fn update(
 
     change.await?;
 
-    inertia::flash("toast", "User updated.")?;
+    inertia::flash("toast", trans("User updated."))?;
 
     Ok(redirect!(index))
 }
@@ -130,12 +131,12 @@ pub async fn destroy(Authenticated(actor): Authenticated<User>, user: User) -> l
     actor.authorize(SitePolicy::manage_users, ()).await?;
 
     if user.id == actor.id {
-        laravel::abort!(403, "You can't delete your own account.");
+        laravel::abort!(403, trans("You can't delete your own account."));
     }
 
     user.delete().await?;
 
-    inertia::flash("toast", "User deleted.")?;
+    inertia::flash("toast", trans("User deleted."))?;
 
     Ok(redirect!(index))
 }

@@ -6,6 +6,7 @@ use serde_json::json;
 
 use crate::http::seo;
 use crate::models::{Category, Comment, Post, PostKind, SiteSettings, User};
+use crate::support::trans;
 
 #[laravel::query]
 #[derive(Serialize)]
@@ -39,7 +40,7 @@ pub async fn listing(filters: BlogFilters, site: &SiteSettings) -> laravel::Resu
     if query.is_empty() {
         seo::home(site);
     } else {
-        seo::page(site, &format!("Search: {query}"), None);
+        seo::page(site, &trans("Search: :query").replace(":query", &query), None);
     }
 
     Ok(inertia::render(

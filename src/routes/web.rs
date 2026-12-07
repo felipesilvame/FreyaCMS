@@ -9,7 +9,7 @@ use crate::http::handlers::admin::{
     profile, settings, tags as admin_tags, theme, users,
 };
 use crate::http::handlers::auth::{login, register};
-use crate::http::handlers::{blog, categories, comments, feed, home, pages, sitemap, tags};
+use crate::http::handlers::{blog, categories, comments, feed, home, locale, pages, sitemap, tags};
 
 pub fn routes(route: &mut Router) {
     route.get("/", home::show);
@@ -22,17 +22,14 @@ pub fn routes(route: &mut Router) {
         .middleware(Throttle::per_minute(10).bucket("comments"));
     route.get("/feed", feed::show);
     route.get("/sitemap.xml", sitemap::show);
+    route.put("/locale", locale::update);
 
     route.middleware(RedirectIfAuthenticated).group(|route| {
-        route
-            .get("/login", login::create)
-            .with_head(Head::new().title("Log in"));
+        route.get("/login", login::create);
         route
             .post("/login", login::store)
             .middleware(Throttle::per_minute(10).bucket("login"));
-        route
-            .get("/register", register::create)
-            .with_head(Head::new().title("Register"));
+        route.get("/register", register::create);
         route
             .post("/register", register::store)
             .middleware(Throttle::per_minute(10).bucket("register"));
@@ -44,9 +41,7 @@ pub fn routes(route: &mut Router) {
         .middleware(Authenticate)
         .with_head(Head::new().robots(Robots::None).title_template("%s · Admin"))
         .group(|route| {
-            route
-                .get("/", dashboard::show)
-                .with_head(Head::new().title("Dashboard"));
+            route.get("/", dashboard::show);
 
             resource!(posts).except([Action::Show]);
             resource!(posts::revisions).scope_bindings();

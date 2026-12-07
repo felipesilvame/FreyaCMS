@@ -2,17 +2,18 @@ import { Link, router } from '@inertiajs/react';
 import { useState } from 'react';
 import Pagination from '@/components/Pagination';
 import { Badge, Button, EmptyState, Input, LinkButton, PageHeader, Select } from '@/components/ui';
+import { useI18n } from '@/i18n';
 import AdminLayout from '@/layouts/AdminLayout';
-import { formatDate } from '@/lib/utils';
 import type { Paginated, Role, User } from '@/types';
 
 interface Props {
     users: Paginated<User>;
     filters: { role: Role | null; q: string };
-    roles: { value: Role; label: string }[];
+    roles: { value: Role }[];
 }
 
 export default function Index({ users, filters, roles }: Props) {
+    const { t, formatDate } = useI18n();
     const [query, setQuery] = useState(filters.q);
 
     const visit = (role: string | null, q: string) => {
@@ -23,7 +24,7 @@ export default function Index({ users, filters, roles }: Props) {
     };
 
     const destroy = (user: User) => {
-        if (window.confirm(`Delete ${user.name}? Their posts are deleted too.`)) {
+        if (window.confirm(t('users.confirm_delete', { name: user.name }))) {
             router.delete(`/admin/users/${user.id}`);
         }
     };
@@ -31,9 +32,9 @@ export default function Index({ users, filters, roles }: Props) {
     return (
         <>
             <PageHeader
-                title="Users"
-                description="Manage accounts and their roles."
-                actions={<LinkButton href="/admin/users/create">Add user</LinkButton>}
+                title={t('users.title')}
+                description={t('users.intro')}
+                actions={<LinkButton href="/admin/users/create">{t('users.add')}</LinkButton>}
             />
 
             <div className="mb-4 flex flex-wrap items-center gap-2">
@@ -42,10 +43,10 @@ export default function Index({ users, filters, roles }: Props) {
                     onChange={(event) => visit(event.target.value || null, query)}
                     className="w-auto"
                 >
-                    <option value="">All roles</option>
+                    <option value="">{t('users.all_roles')}</option>
                     {roles.map((role) => (
                         <option key={role.value} value={role.value}>
-                            {role.label}
+                            {t(`roles.${role.value}`)}
                         </option>
                     ))}
                 </Select>
@@ -58,28 +59,28 @@ export default function Index({ users, filters, roles }: Props) {
                 >
                     <Input
                         type="search"
-                        placeholder="Search by name or email…"
+                        placeholder={t('users.search')}
                         value={query}
                         onChange={(event) => setQuery(event.target.value)}
                         className="w-64"
                     />
                     <Button variant="secondary" type="submit">
-                        Search
+                        {t('common.search')}
                     </Button>
                 </form>
             </div>
 
             {users.data.length === 0 ? (
-                <EmptyState title="No users match" />
+                <EmptyState title={t('users.empty')} />
             ) : (
                 <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm">
                     <table className="w-full text-left text-sm">
                         <thead className="bg-slate-50 text-xs text-slate-500 uppercase">
                             <tr>
-                                <th className="px-4 py-2.5 font-medium">Name</th>
-                                <th className="px-4 py-2.5 font-medium">Role</th>
-                                <th className="px-4 py-2.5 font-medium">Posts</th>
-                                <th className="px-4 py-2.5 font-medium">Joined</th>
+                                <th className="px-4 py-2.5 font-medium">{t('common.name')}</th>
+                                <th className="px-4 py-2.5 font-medium">{t('common.role')}</th>
+                                <th className="px-4 py-2.5 font-medium">{t('common.posts')}</th>
+                                <th className="px-4 py-2.5 font-medium">{t('users.joined')}</th>
                                 <th className="px-4 py-2.5" />
                             </tr>
                         </thead>
@@ -105,14 +106,14 @@ export default function Index({ users, filters, roles }: Props) {
                                             href={`/admin/users/${user.id}/edit`}
                                             className="text-xs text-slate-600 hover:underline"
                                         >
-                                            Edit
+                                            {t('common.edit')}
                                         </Link>
                                         <button
                                             type="button"
                                             onClick={() => destroy(user)}
                                             className="ml-3 text-xs text-red-600 hover:underline"
                                         >
-                                            Delete
+                                            {t('common.delete')}
                                         </button>
                                     </td>
                                 </tr>

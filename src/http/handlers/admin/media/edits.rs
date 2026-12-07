@@ -7,6 +7,7 @@ use laravel::validation::{ValidRequest, invalid};
 
 use crate::actions::images::{self, Crop, ImageEdit, Scale};
 use crate::models::{Media, MediaPolicy, User};
+use crate::support::trans;
 
 #[laravel::input]
 pub struct CropInput {
@@ -115,7 +116,7 @@ pub async fn store(
         return Ok(Json(media).into_response());
     }
 
-    inertia::flash("toast", "Image updated.")?;
+    inertia::flash("toast", trans("Image updated."))?;
 
     Ok(Redirect::back().into_response())
 }

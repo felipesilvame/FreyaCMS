@@ -1,6 +1,7 @@
 import { Form, router } from '@inertiajs/react';
 import { useState } from 'react';
 import { Button, Card, EmptyState, Field, Input, PageHeader } from '@/components/ui';
+import { useI18n } from '@/i18n';
 import AdminLayout from '@/layouts/AdminLayout';
 import type { Tag } from '@/types';
 
@@ -11,6 +12,8 @@ interface Props {
 }
 
 function TagForm({ tag, onDone }: { tag?: Tag; onDone?: () => void }) {
+    const { t } = useI18n();
+
     return (
         <Form
             action={tag ? `/admin/tags/${tag.slug}` : '/admin/tags'}
@@ -21,19 +24,19 @@ function TagForm({ tag, onDone }: { tag?: Tag; onDone?: () => void }) {
         >
             {({ errors, processing }) => (
                 <>
-                    <Field label="Name" error={errors.name}>
+                    <Field label={t('common.name')} error={errors.name}>
                         <Input name="name" defaultValue={tag?.name ?? ''} required />
                     </Field>
-                    <Field label="Slug" hint="Leave empty to generate from the name." error={errors.slug}>
+                    <Field label={t('common.slug')} hint={t('common.slug_hint')} error={errors.slug}>
                         <Input name="slug" defaultValue={tag?.slug ?? ''} />
                     </Field>
                     <div className="flex gap-2">
                         <Button type="submit" disabled={processing}>
-                            {tag ? 'Save' : 'Add tag'}
+                            {tag ? t('common.save') : t('tags.add')}
                         </Button>
                         {onDone && (
                             <Button variant="ghost" onClick={onDone}>
-                                Cancel
+                                {t('common.cancel')}
                             </Button>
                         )}
                     </div>
@@ -44,31 +47,29 @@ function TagForm({ tag, onDone }: { tag?: Tag; onDone?: () => void }) {
 }
 
 export default function Index({ tags, can_manage, can_create }: Props) {
+    const { t } = useI18n();
     const [editing, setEditing] = useState<number | null>(null);
 
     const destroy = (tag: Tag) => {
-        if (window.confirm(`Delete the tag "${tag.name}"?`)) {
+        if (window.confirm(t('tags.confirm_delete', { name: tag.name }))) {
             router.delete(`/admin/tags/${tag.slug}`);
         }
     };
 
     return (
         <>
-            <PageHeader
-                title="Tags"
-                description="Fine-grained keywords for posts. Writers can also add tags from the editor."
-            />
+            <PageHeader title={t('common.tags')} description={t('tags.intro')} />
 
             <div className="grid gap-6 lg:grid-cols-[320px_minmax(0,1fr)]">
                 {can_create && (
-                    <Card title="Add a tag">
+                    <Card title={t('tags.add_title')}>
                         <TagForm />
                     </Card>
                 )}
 
                 <div>
                     {tags.length === 0 ? (
-                        <EmptyState title="No tags yet" />
+                        <EmptyState title={t('tags.empty')} />
                     ) : (
                         <ul className="flex flex-wrap gap-2">
                             {tags.map((tag) =>
@@ -99,13 +100,13 @@ export default function Index({ tags, can_manage, can_create }: Props) {
                                                     onClick={() => setEditing(tag.id)}
                                                     className="text-xs text-slate-500 hover:text-slate-900"
                                                 >
-                                                    Edit
+                                                    {t('common.edit')}
                                                 </button>
                                                 <button
                                                     type="button"
                                                     onClick={() => destroy(tag)}
                                                     className="text-xs text-red-600"
-                                                    aria-label={`Delete ${tag.name}`}
+                                                    aria-label={t('tags.delete_label', { name: tag.name })}
                                                 >
                                                     ✕
                                                 </button>

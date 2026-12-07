@@ -4,7 +4,8 @@ import BlockEditor from '@/components/BlockEditor';
 import { MediaPicker } from '@/components/MediaLibrary';
 import { Badge, Button, Card, Checkbox, Field, Input, Select, Textarea } from '@/components/ui';
 import AdminLayout from '@/layouts/AdminLayout';
-import { formatDate, fromLocalInput, mediaUrl, slugify, toLocalInput } from '@/lib/utils';
+import { useI18n } from '@/i18n';
+import { fromLocalInput, mediaUrl, slugify, toLocalInput } from '@/lib/utils';
 import type { Block, Category, Media, Post, PostKind, RequestedStatus, Tag } from '@/types';
 
 interface Props {
@@ -40,7 +41,7 @@ function initialStatus(post: Post | null, canPublish: boolean): RequestedStatus 
 
 export default function Edit({ post, kind, categories, tags, can, revisions_count }: Props) {
     const base = kind === 'page' ? '/admin/pages' : '/admin/posts';
-    const noun = kind === 'page' ? 'page' : 'post';
+    const { t, rich, formatDate } = useI18n();
     const [featured, setFeatured] = useState<Media | null>(post?.featured_media ?? null);
     const [picking, setPicking] = useState(false);
     const [slugTouched, setSlugTouched] = useState(Boolean(post));
@@ -92,7 +93,7 @@ export default function Edit({ post, kind, categories, tags, can, revisions_coun
     const trash = () => post && router.post(`/admin/posts/${post.id}/trash`);
     const restore = () => post && router.delete(`/admin/posts/${post.id}/trash`);
     const destroy = () => {
-        if (post && window.confirm(`Permanently delete this ${noun}? This cannot be undone.`)) {
+        if (post && window.confirm(t(`posts.${kind}.confirm_delete`))) {
             router.delete(`${base}/${post.id}`);
         }
     };
@@ -103,21 +104,21 @@ export default function Edit({ post, kind, categories, tags, can, revisions_coun
 
     const statusOptions: { value: RequestedStatus; label: string }[] = can.publish
         ? [
-              { value: 'draft', label: 'Draft' },
-              { value: 'published', label: 'Published' },
-              { value: 'scheduled', label: 'Scheduled' },
+              { value: 'draft', label: t('status.draft') },
+              { value: 'published', label: t('status.published') },
+              { value: 'scheduled', label: t('status.scheduled') },
           ]
         : [
-              { value: 'draft', label: 'Draft' },
-              { value: 'pending', label: 'Submit for review' },
+              { value: 'draft', label: t('status.draft') },
+              { value: 'pending', label: t('posts.submit_for_review') },
           ];
 
     const saveLabel = () => {
-        if (processing) return 'Saving…';
-        if (data.status === 'published') return post?.status === 'published' ? 'Update' : 'Publish';
-        if (data.status === 'scheduled') return 'Schedule';
-        if (data.status === 'pending') return 'Submit for review';
-        return 'Save draft';
+        if (processing) return t('common.saving');
+        if (data.status === 'published') return post?.status === 'published' ? t('posts.update') : t('posts.publish');
+        if (data.status === 'scheduled') return t('posts.schedule');
+        if (data.status === 'pending') return t('posts.submit_for_review');
+        return t('posts.save_draft');
     };
 
     return (
@@ -125,12 +126,12 @@ export default function Edit({ post, kind, categories, tags, can, revisions_coun
             <div className="flex flex-col gap-5">
                 <div className="flex items-center justify-between gap-3">
                     <Link href={base} className="text-sm text-slate-500 hover:text-slate-900">
-                        ← Back to {noun}s
+                        ← {t(`posts.${kind}.back`)}
                     </Link>
                     {post && (
                         <div className="flex items-center gap-2 text-xs text-slate-500">
                             <Badge value={post.status} />
-                            <span>Last saved {formatDate(post.updated_at, true)}</span>
+                            <span>{t('posts.last_saved', { date: formatDate(post.updated_at, true) })}</span>
                         </div>
                     )}
                 </div>
@@ -142,14 +143,14 @@ export default function Edit({ post, kind, categories, tags, can, revisions_coun
                             setData('title', event.target.value);
                             if (!slugTouched) setData('slug', slugify(event.target.value));
                         }}
-                        placeholder={`Add ${noun} title`}
+                        placeholder={t(`posts.${kind}.title_placeholder`)}
                         className="border-0 bg-transparent px-0 text-3xl font-semibold shadow-none focus:ring-0"
                         required
                     />
                 </Field>
 
                 <Field
-                    label="Permalink"
+                    label={t('posts.permalink')}
                     error={errors.slug}
                     hint={`${kind === 'page' ? '/' : '/blog/'}${data.slug || '…'}`}
                 >
@@ -159,12 +160,12 @@ export default function Edit({ post, kind, categories, tags, can, revisions_coun
                             setSlugTouched(true);
                             setData('slug', event.target.value);
                         }}
-                        placeholder="Generated from the title"
+                        placeholder={t('posts.permalink_placeholder')}
                     />
                 </Field>
 
                 <div>
-                    <h2 className="mb-2 text-sm font-medium text-slate-700">Content</h2>
+                    <h2 className="mb-2 text-sm font-medium text-slate-700">{t('posts.content')}</h2>
                     <BlockEditor blocks={data.blocks} onChange={(blocks) => setData('blocks', blocks)} />
                     {blockErrors.length > 0 && (
                         <ul className="mt-2 text-xs text-red-600">
@@ -175,11 +176,8 @@ export default function Edit({ post, kind, categories, tags, can, revisions_coun
                     )}
                 </div>
 
-                <Card title="Excerpt">
-                    <Field
-                        hint="Shown in listings and feeds. Generated from the content when left empty."
-                        error={errors.excerpt}
-                    >
+                <Card title={t('posts.excerpt')}>
+                    <Field hint={t('posts.excerpt_hint')} error={errors.excerpt}>
                         <Textarea
                             value={data.excerpt}
                             onChange={(event) => setData('excerpt', event.target.value)}
@@ -188,11 +186,11 @@ export default function Edit({ post, kind, categories, tags, can, revisions_coun
                     </Field>
                 </Card>
 
-                <Card title="Search engine optimization">
+                <Card title={t('posts.seo')}>
                     <div className="flex flex-col gap-4">
                         <Field
-                            label="Meta title"
-                            hint={`${data.meta_title.length}/255 · falls back to the ${noun} title`}
+                            label={t('posts.meta_title')}
+                            hint={t(`posts.${kind}.meta_title_hint`, { count: data.meta_title.length })}
                             error={errors.meta_title}
                         >
                             <Input
@@ -202,8 +200,8 @@ export default function Edit({ post, kind, categories, tags, can, revisions_coun
                             />
                         </Field>
                         <Field
-                            label="Meta description"
-                            hint={`${data.meta_description.length}/320 · falls back to the excerpt`}
+                            label={t('posts.meta_description')}
+                            hint={t('posts.meta_description_hint', { count: data.meta_description.length })}
                             error={errors.meta_description}
                         >
                             <Textarea
@@ -218,9 +216,9 @@ export default function Edit({ post, kind, categories, tags, can, revisions_coun
             </div>
 
             <aside className="flex flex-col gap-4">
-                <Card title="Publish">
+                <Card title={t('posts.publish_card')}>
                     <div className="flex flex-col gap-4">
-                        <Field label="Status" error={errors.status}>
+                        <Field label={t('common.status')} error={errors.status}>
                             <Select
                                 value={data.status}
                                 onChange={(event) => setData('status', event.target.value as RequestedStatus)}
@@ -235,9 +233,9 @@ export default function Edit({ post, kind, categories, tags, can, revisions_coun
 
                         {(data.status === 'scheduled' || data.status === 'published') && (
                             <Field
-                                label={data.status === 'scheduled' ? 'Publish on' : 'Publish date'}
+                                label={data.status === 'scheduled' ? t('posts.publish_on') : t('posts.publish_date')}
                                 error={errors.published_at}
-                                hint={data.status === 'published' ? 'Leave empty to publish now.' : undefined}
+                                hint={data.status === 'published' ? t('posts.publish_now_hint') : undefined}
                             >
                                 <Input
                                     type="datetime-local"
@@ -250,7 +248,7 @@ export default function Edit({ post, kind, categories, tags, can, revisions_coun
 
                         {post?.status === 'trash' && (
                             <p className="rounded-md bg-red-50 px-3 py-2 text-xs text-red-700">
-                                This {noun} is in the trash. Saving restores it with the status chosen above.
+                                {t(`posts.${kind}.in_trash`)}
                             </p>
                         )}
 
@@ -265,7 +263,7 @@ export default function Edit({ post, kind, categories, tags, can, revisions_coun
                                     rel="noreferrer"
                                     className="text-center text-sm text-slate-600 underline"
                                 >
-                                    Preview changes ↗
+                                    {t('posts.preview_changes')} ↗
                                 </a>
                             )}
                         </div>
@@ -276,7 +274,7 @@ export default function Edit({ post, kind, categories, tags, can, revisions_coun
                                     href={`/admin/posts/${post.id}/revisions`}
                                     className="text-slate-600 hover:text-slate-900"
                                 >
-                                    Revisions ({revisions_count})
+                                    {t('posts.revisions_link', { count: revisions_count })}
                                 </Link>
                                 {can.delete && post.status !== 'trash' && (
                                     <button
@@ -284,7 +282,7 @@ export default function Edit({ post, kind, categories, tags, can, revisions_coun
                                         onClick={trash}
                                         className="text-left text-red-600 hover:underline"
                                     >
-                                        Move to trash
+                                        {t('posts.move_to_trash')}
                                     </button>
                                 )}
                                 {can.delete && post.status === 'trash' && (
@@ -294,14 +292,14 @@ export default function Edit({ post, kind, categories, tags, can, revisions_coun
                                             onClick={restore}
                                             className="text-left text-slate-600 hover:underline"
                                         >
-                                            Restore from trash
+                                            {t('posts.restore_from_trash')}
                                         </button>
                                         <button
                                             type="button"
                                             onClick={destroy}
                                             className="text-left text-red-600 hover:underline"
                                         >
-                                            Delete permanently
+                                            {t('common.delete_permanently')}
                                         </button>
                                     </>
                                 )}
@@ -310,7 +308,7 @@ export default function Edit({ post, kind, categories, tags, can, revisions_coun
                     </div>
                 </Card>
 
-                <Card title="Featured image">
+                <Card title={t('posts.featured_image')}>
                     <div className="flex flex-col gap-2">
                         {featured ? (
                             <img
@@ -319,11 +317,11 @@ export default function Edit({ post, kind, categories, tags, can, revisions_coun
                                 className="aspect-video w-full rounded-md object-cover"
                             />
                         ) : (
-                            <p className="text-xs text-slate-500">No featured image.</p>
+                            <p className="text-xs text-slate-500">{t('posts.no_featured_image')}</p>
                         )}
                         <div className="flex gap-2">
                             <Button variant="secondary" onClick={() => setPicking(true)}>
-                                {featured ? 'Replace' : 'Choose image'}
+                                {featured ? t('common.replace') : t('common.choose_image')}
                             </Button>
                             {featured && (
                                 <Button
@@ -333,7 +331,7 @@ export default function Edit({ post, kind, categories, tags, can, revisions_coun
                                         setData('featured_media_id', null);
                                     }}
                                 >
-                                    Remove
+                                    {t('common.remove')}
                                 </Button>
                             )}
                         </div>
@@ -343,14 +341,16 @@ export default function Edit({ post, kind, categories, tags, can, revisions_coun
 
                 {kind === 'post' && (
                     <>
-                        <Card title="Categories">
+                        <Card title={t('common.categories')}>
                             {categories.length === 0 ? (
                                 <p className="text-xs text-slate-500">
-                                    No categories yet.{' '}
-                                    <Link href="/admin/categories" className="underline">
-                                        Create one
-                                    </Link>
-                                    .
+                                    {rich('posts.no_categories', {
+                                        link: (chunk) => (
+                                            <Link href="/admin/categories" className="underline">
+                                                {chunk}
+                                            </Link>
+                                        ),
+                                    })}
                                 </p>
                             ) : (
                                 <div className="flex flex-col gap-2">
@@ -374,11 +374,8 @@ export default function Edit({ post, kind, categories, tags, can, revisions_coun
                             {errors.category_ids && <p className="mt-2 text-xs text-red-600">{errors.category_ids}</p>}
                         </Card>
 
-                        <Card title="Tags">
-                            <Field
-                                hint="Separate tags with commas. New tags are created automatically."
-                                error={errors.tags}
-                            >
+                        <Card title={t('common.tags')}>
+                            <Field hint={t('posts.tags_hint')} error={errors.tags}>
                                 <Input
                                     value={data.tags}
                                     onChange={(event) => setData('tags', event.target.value)}
@@ -396,10 +393,10 @@ export default function Edit({ post, kind, categories, tags, can, revisions_coun
                 )}
 
                 {kind === 'page' && (
-                    <Card title="Page attributes">
+                    <Card title={t('posts.page_attributes')}>
                         <Field
-                            label="Menu order"
-                            hint="Lower numbers come first in menus and lists."
+                            label={t('posts.menu_order')}
+                            hint={t('posts.menu_order_hint')}
                             error={errors.menu_order}
                         >
                             <Input
@@ -411,10 +408,10 @@ export default function Edit({ post, kind, categories, tags, can, revisions_coun
                     </Card>
                 )}
 
-                <Card title="Discussion">
+                <Card title={t('posts.discussion')}>
                     <Checkbox
-                        label="Allow comments"
-                        description="Only applies when comments are enabled in the site settings."
+                        label={t('posts.allow_comments')}
+                        description={t('posts.allow_comments_hint')}
                         checked={data.comments_enabled}
                         onChange={(event) => setData('comments_enabled', event.target.checked)}
                     />

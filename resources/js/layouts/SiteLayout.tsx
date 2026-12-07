@@ -1,6 +1,7 @@
 import { Link, usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 import { useState } from 'react';
+import { useI18n } from '@/i18n';
 import { cn } from '@/lib/utils';
 import type { MenuNode, SharedProps } from '@/types';
 
@@ -90,6 +91,7 @@ function MobileMenu({ nodes, onNavigate }: { nodes: MenuNode[]; onNavigate: () =
 
 export default function SiteLayout({ children }: { children: ReactNode }) {
     const { site, menus, auth } = usePage<SharedProps>().props;
+    const { t } = useI18n();
     const [open, setOpen] = useState(false);
 
     const primary = menus.primary ?? [];
@@ -109,7 +111,7 @@ export default function SiteLayout({ children }: { children: ReactNode }) {
                 href="#main"
                 className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:rounded focus:bg-accent focus:px-3 focus:py-2 focus:text-white"
             >
-                Skip to content
+                {t('site.skip_to_content')}
             </a>
 
             <header className="border-b border-site-border">
@@ -131,11 +133,11 @@ export default function SiteLayout({ children }: { children: ReactNode }) {
                                 href="/admin"
                                 className="hidden rounded-md border border-site-border px-3 py-1.5 text-sm hover:bg-site-surface md:inline-flex"
                             >
-                                Dashboard
+                                {t('common.dashboard')}
                             </Link>
                         ) : (
                             <Link href="/login" className="hidden text-sm text-site-muted hover:text-site-fg md:inline">
-                                Log in
+                                {t('common.log_in')}
                             </Link>
                         )}
                         <button
@@ -144,7 +146,7 @@ export default function SiteLayout({ children }: { children: ReactNode }) {
                             onClick={() => setOpen((value) => !value)}
                             aria-expanded={open}
                             aria-controls="mobile-menu"
-                            aria-label="Toggle menu"
+                            aria-label={t('site.toggle_menu')}
                         >
                             <span className="block h-0.5 w-5 bg-current" />
                             <span className="mt-1 block h-0.5 w-5 bg-current" />
@@ -156,18 +158,18 @@ export default function SiteLayout({ children }: { children: ReactNode }) {
                 {open && (
                     <nav
                         id="mobile-menu"
-                        aria-label="Mobile"
+                        aria-label={t('site.mobile_menu')}
                         className="border-t border-site-border px-4 py-3 md:hidden"
                     >
                         <MobileMenu nodes={mobile} onNavigate={() => setOpen(false)} />
                         <div className="mt-3 border-t border-site-border pt-3">
                             {auth.user ? (
                                 <Link href="/admin" className="block px-3 py-2 text-sm" onClick={() => setOpen(false)}>
-                                    Dashboard
+                                    {t('common.dashboard')}
                                 </Link>
                             ) : (
                                 <Link href="/login" className="block px-3 py-2 text-sm" onClick={() => setOpen(false)}>
-                                    Log in
+                                    {t('common.log_in')}
                                 </Link>
                             )}
                         </div>

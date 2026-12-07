@@ -5,6 +5,7 @@ use serde::Serialize;
 use serde_json::json;
 
 use crate::models::{Comment, CommentPolicy, CommentStatus, User};
+use crate::support::trans;
 
 #[laravel::query]
 #[derive(Serialize)]
@@ -78,7 +79,7 @@ pub async fn update(
         CommentStatus::Trash => "Comment moved to trash.",
     };
 
-    inertia::flash("toast", message)?;
+    inertia::flash("toast", trans(message))?;
 
     Ok(Redirect::back())
 }
@@ -88,7 +89,7 @@ pub async fn destroy(Authenticated(user): Authenticated<User>, comment: Comment)
 
     comment.delete().await?;
 
-    inertia::flash("toast", "Comment deleted permanently.")?;
+    inertia::flash("toast", trans("Comment deleted permanently."))?;
 
     Ok(Redirect::back())
 }

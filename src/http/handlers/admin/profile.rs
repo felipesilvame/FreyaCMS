@@ -5,6 +5,7 @@ use laravel::model::update;
 use laravel::prelude::*;
 
 use crate::models::User;
+use crate::support::trans;
 
 #[laravel::input(fills = User)]
 #[validate(authenticated)]
@@ -28,7 +29,7 @@ pub async fn update(
 ) -> laravel::Result<Redirect> {
     update!(user { ..input }).await?;
 
-    inertia::flash("toast", "Profile saved.")?;
+    inertia::flash("toast", trans("Profile saved."))?;
 
     Ok(Redirect::back())
 }

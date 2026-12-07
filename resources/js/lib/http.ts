@@ -34,7 +34,7 @@ async function send<T>(method: string, url: string, body?: BodyInit, headers: Re
     }
 
     let errors: Record<string, string> = {};
-    let message = response.statusText || 'Request failed';
+    let message = response.statusText;
 
     try {
         const payload = (await response.json()) as { message?: string; errors?: Record<string, string | string[]> };

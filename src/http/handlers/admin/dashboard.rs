@@ -1,8 +1,10 @@
+use laravel::head::{self, Head};
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use serde_json::json;
 
 use crate::models::{Comment, CommentStatus, Media, Post, PostKind, PostStatus, User};
+use crate::support::trans;
 
 #[laravel::auth::page(home)]
 pub async fn show(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
@@ -48,6 +50,8 @@ pub async fn show(Authenticated(user): Authenticated<User>) -> laravel::Result<P
     } else {
         Vec::new()
     };
+
+    head::merge(Head::new().title(trans("Dashboard")));
 
     Ok(inertia::render(
         "Admin/Dashboard",

@@ -1,3 +1,5 @@
+import type { Locale } from '@/i18n';
+
 export type Role = 'administrator' | 'editor' | 'author' | 'contributor' | 'subscriber';
 export type PostKind = 'post' | 'page';
 export type PostStatus = 'draft' | 'pending' | 'scheduled' | 'published' | 'trash';
@@ -5,6 +7,8 @@ export type RequestedStatus = 'draft' | 'pending' | 'scheduled' | 'published';
 export type CommentStatus = 'pending' | 'approved' | 'spam' | 'trash';
 export type MediaKind = 'image' | 'audio' | 'video' | 'document';
 export type MenuLocation = 'primary' | 'mobile' | 'footer';
+export type ThemeName = 'classic' | 'minimal' | 'editorial' | 'midnight';
+export type FontName = 'sans' | 'serif' | 'mono';
 
 export interface User {
     id: number;
@@ -204,5 +208,6 @@ export interface SharedProps {
     site: SiteSettings;
     menus: Partial<Record<MenuLocation, MenuNode[]>>;
     status: string | null;
+    locale: Locale;
     [key: string]: unknown;
 }

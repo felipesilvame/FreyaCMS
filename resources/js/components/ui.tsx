@@ -6,7 +6,10 @@ import type {
     SelectHTMLAttributes,
     TextareaHTMLAttributes,
 } from 'react';
+import { useI18n } from '@/i18n';
+import type { MessageKey } from '@/i18n';
 import { cn } from '@/lib/utils';
+import type { CommentStatus, PostKind, PostStatus, Role } from '@/types';
 
 type Variant = 'primary' | 'secondary' | 'danger' | 'ghost';
 
@@ -146,16 +149,37 @@ const badgeColors: Record<string, string> = {
     post: 'bg-slate-100 text-slate-700',
 };
 
-export function Badge({ value, className }: { value: string; className?: string }) {
+type BadgeValue = PostStatus | CommentStatus | Role | PostKind;
+
+const badgeLabels: Record<BadgeValue, MessageKey> = {
+    published: 'status.published',
+    approved: 'status.approved',
+    scheduled: 'status.scheduled',
+    pending: 'status.pending',
+    draft: 'status.draft',
+    trash: 'status.trash',
+    spam: 'status.spam',
+    administrator: 'roles.administrator',
+    editor: 'roles.editor',
+    author: 'roles.author',
+    contributor: 'roles.contributor',
+    subscriber: 'roles.subscriber',
+    page: 'kinds.page',
+    post: 'kinds.post',
+};
+
+export function Badge({ value, className }: { value: BadgeValue; className?: string }) {
+    const { t } = useI18n();
+
     return (
         <span
             className={cn(
-                'inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium capitalize',
+                'inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium',
                 badgeColors[value] ?? 'bg-slate-100 text-slate-700',
                 className,
             )}
         >
-            {value}
+            {t(badgeLabels[value])}
         </span>
     );
 }
@@ -200,6 +224,8 @@ export function Modal({
     children: ReactNode;
     wide?: boolean;
 }) {
+    const { t } = useI18n();
+
     return (
         <div
             className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
@@ -222,7 +248,7 @@ export function Modal({
                         type="button"
                         onClick={onClose}
                         className="rounded p-1 text-slate-500 hover:bg-slate-100"
-                        aria-label="Close"
+                        aria-label={t('common.close')}
                     >
                         ✕
                     </button>

@@ -1,8 +1,9 @@
 import { Form, Link, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import BlockRenderer from '@/components/BlockRenderer';
+import { useI18n } from '@/i18n';
 import SiteLayout from '@/layouts/SiteLayout';
-import { cn, formatDate, isoDate, mediaUrl } from '@/lib/utils';
+import { cn, isoDate, mediaUrl } from '@/lib/utils';
 import type { Comment, Post, SharedProps } from '@/types';
 
 interface Props {
@@ -18,6 +19,7 @@ const inputClass =
 
 function CommentForm({ post, parentId, onDone }: { post: Post; parentId: number | null; onDone?: () => void }) {
     const { auth } = usePage<SharedProps>().props;
+    const { t } = useI18n();
 
     return (
         <Form
@@ -34,34 +36,37 @@ function CommentForm({ post, parentId, onDone }: { post: Post; parentId: number 
                     {/* Honeypot: real visitors never see or fill this field. */}
                     <div className="hidden" aria-hidden="true">
                         <label>
-                            Website <input type="text" name="website" tabIndex={-1} autoComplete="off" />
+                            {t('site.form.website')}{' '}
+                            <input type="text" name="website" tabIndex={-1} autoComplete="off" />
                         </label>
                     </div>
                     {!auth.user && (
                         <div className="grid gap-3 sm:grid-cols-2">
                             <label className="flex flex-col gap-1 text-sm">
-                                Name
+                                {t('common.name')}
                                 <input name="author_name" required className={inputClass} />
                                 {errors.author_name && (
                                     <span className="text-xs text-red-600">{errors.author_name}</span>
                                 )}
                             </label>
                             <label className="flex flex-col gap-1 text-sm">
-                                Email <span className="text-xs text-site-muted">(not published)</span>
+                                {t('common.email')}{' '}
+                                <span className="text-xs text-site-muted">{t('site.form.not_published')}</span>
                                 <input type="email" name="author_email" className={inputClass} />
                                 {errors.author_email && (
                                     <span className="text-xs text-red-600">{errors.author_email}</span>
                                 )}
                             </label>
                             <label className="flex flex-col gap-1 text-sm sm:col-span-2">
-                                Website <span className="text-xs text-site-muted">(optional)</span>
+                                {t('site.form.website')}{' '}
+                                <span className="text-xs text-site-muted">{t('site.form.optional')}</span>
                                 <input type="url" name="author_url" className={inputClass} />
                                 {errors.author_url && <span className="text-xs text-red-600">{errors.author_url}</span>}
                             </label>
                         </div>
                     )}
                     <label className="flex flex-col gap-1 text-sm">
-                        {parentId ? 'Your reply' : 'Comment'}
+                        {parentId ? t('site.form.reply') : t('site.form.comment')}
                         <textarea name="body" required rows={4} className={inputClass} />
                         {errors.body && <span className="text-xs text-red-600">{errors.body}</span>}
                     </label>
@@ -72,11 +77,15 @@ function CommentForm({ post, parentId, onDone }: { post: Post; parentId: number 
                             disabled={processing}
                             className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-white disabled:opacity-60"
                         >
-                            {processing ? 'Posting…' : parentId ? 'Post reply' : 'Post comment'}
+                            {processing
+                                ? t('site.form.posting')
+                                : parentId
+                                  ? t('site.form.post_reply')
+                                  : t('site.form.post_comment')}
                         </button>
                         {onDone && (
                             <button type="button" onClick={onDone} className="px-3 py-2 text-sm text-site-muted">
-                                Cancel
+                                {t('common.cancel')}
                             </button>
                         )}
                     </div>
@@ -97,6 +106,7 @@ function CommentItem({
     post: Post;
     canComment: boolean;
 }) {
+    const { t, formatDate } = useI18n();
     const [replying, setReplying] = useState(false);
 
     return (
@@ -117,7 +127,9 @@ function CommentItem({
                             comment.author_name
                         )}
                         {comment.user && comment.user.role !== 'subscriber' && (
-                            <span className="ml-2 rounded bg-accent/10 px-1.5 py-0.5 text-xs text-accent">Staff</span>
+                            <span className="ml-2 rounded bg-accent/10 px-1.5 py-0.5 text-xs text-accent">
+                                {t('site.staff')}
+                            </span>
                         )}
                     </span>
                     <time dateTime={isoDate(comment.created_at)} className="text-xs text-site-muted">
@@ -131,7 +143,7 @@ function CommentItem({
                         onClick={() => setReplying(true)}
                         className="mt-2 text-xs font-medium text-accent hover:underline"
                     >
-                        Reply
+                        {t('site.reply')}
                     </button>
                 )}
                 {replying && (
@@ -153,6 +165,7 @@ function CommentItem({
 
 export default function PostPage({ post, comments, comments_open, can_comment, preview }: Props) {
     const { site, auth } = usePage<SharedProps>().props;
+    const { t, rich, formatDate } = useI18n();
     const isPage = post.kind === 'page';
     const topLevel = comments.filter((comment) => comment.parent_id === null);
     const repliesOf = (parent: Comment) => comments.filter((comment) => comment.parent_id === parent.id);
@@ -165,10 +178,14 @@ export default function PostPage({ post, comments, comments_open, can_comment, p
             {preview && (
                 <div className="mb-6 flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-300 bg-amber-50 px-4 py-2 text-sm text-amber-900">
                     <span>
-                        Preview of a <strong>{post.status}</strong> {isPage ? 'page' : 'post'}. Only you can see this.
+                        {rich(
+                            isPage ? 'site.preview_page' : 'site.preview_post',
+                            { status: (chunk) => <strong>{chunk}</strong> },
+                            { status: t(`status.${post.status}`).toLowerCase() },
+                        )}
                     </span>
                     <Link href={editUrl} className="font-medium underline">
-                        Back to editor
+                        {t('common.back_to_editor')}
                     </Link>
                 </div>
             )}
@@ -190,9 +207,7 @@ export default function PostPage({ post, comments, comments_open, can_comment, p
                             {formatDate(post.published_at ?? post.updated_at)}
                         </time>
                         {site.show_author && post.author && (
-                            <span>
-                                by <span rel="author">{post.author.name}</span>
-                            </span>
+                            <span rel="author">{t('site.by_author', { name: post.author.name })}</span>
                         )}
                     </p>
                 )}
@@ -218,7 +233,7 @@ export default function PostPage({ post, comments, comments_open, can_comment, p
 
             {!isPage && post.tags && post.tags.length > 0 && (
                 <footer className="mt-10 flex flex-wrap items-center gap-2 border-t border-site-border pt-6 text-sm">
-                    <span className="text-site-muted">Tagged</span>
+                    <span className="text-site-muted">{t('site.tagged')}</span>
                     {post.tags.map((tag) => (
                         <Link
                             key={tag.id}
@@ -233,7 +248,9 @@ export default function PostPage({ post, comments, comments_open, can_comment, p
 
             {site.show_author && !isPage && post.author?.bio && (
                 <aside className="mt-8 rounded-lg border border-site-border bg-site-surface p-5">
-                    <p className="text-xs font-semibold tracking-wide text-site-muted uppercase">About the author</p>
+                    <p className="text-xs font-semibold tracking-wide text-site-muted uppercase">
+                        {t('site.about_author')}
+                    </p>
                     <p className="mt-1 font-semibold">{post.author.name}</p>
                     <p className="mt-1 text-sm text-site-muted">{post.author.bio}</p>
                 </aside>
@@ -247,8 +264,8 @@ export default function PostPage({ post, comments, comments_open, can_comment, p
                 >
                     <h2 id="comments-heading" className="text-2xl font-semibold">
                         {comments.length === 0
-                            ? 'Comments'
-                            : `${comments.length} ${comments.length === 1 ? 'comment' : 'comments'}`}
+                            ? t('site.comments')
+                            : t('site.comment_count', { count: comments.length })}
                     </h2>
 
                     {topLevel.length > 0 && (
@@ -268,23 +285,24 @@ export default function PostPage({ post, comments, comments_open, can_comment, p
                     <div className="mt-8">
                         {preview ? null : can_comment ? (
                             <>
-                                <h3 className="mb-3 text-lg font-semibold">Leave a comment</h3>
+                                <h3 className="mb-3 text-lg font-semibold">{t('site.leave_comment')}</h3>
                                 {site.comment_moderation && !auth.user && (
-                                    <p className="mb-3 text-sm text-site-muted">
-                                        Comments are held for review before they appear.
-                                    </p>
+                                    <p className="mb-3 text-sm text-site-muted">{t('site.moderation_notice')}</p>
                                 )}
                                 <CommentForm post={post} parentId={null} />
                             </>
                         ) : comments_open ? (
                             <p className="text-sm text-site-muted">
-                                <Link href="/login" className="text-accent underline">
-                                    Sign in
-                                </Link>{' '}
-                                to join the conversation.
+                                {rich('site.sign_in_to_comment', {
+                                    link: (chunk) => (
+                                        <Link href="/login" className="text-accent underline">
+                                            {chunk}
+                                        </Link>
+                                    ),
+                                })}
                             </p>
                         ) : (
-                            <p className="text-sm text-site-muted">Comments are closed.</p>
+                            <p className="text-sm text-site-muted">{t('site.comments_closed')}</p>
                         )}
                     </div>
                 </section>

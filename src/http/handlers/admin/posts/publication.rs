@@ -4,6 +4,7 @@ use laravel::prelude::*;
 use laravel::time::Timestamp;
 
 use crate::models::{Post, PostPolicy, PostStatus, User};
+use crate::support::trans;
 
 /// Publish right away, whatever the post's current status.
 pub async fn store(Authenticated(user): Authenticated<User>, mut post: Post) -> laravel::Result<Redirect> {
@@ -20,7 +21,7 @@ pub async fn store(Authenticated(user): Authenticated<User>, mut post: Post) -> 
     })
     .await?;
 
-    inertia::flash("toast", "Published.")?;
+    inertia::flash("toast", trans("Published."))?;
 
     Ok(Redirect::back())
 }
@@ -35,7 +36,7 @@ pub async fn destroy(Authenticated(user): Authenticated<User>, mut post: Post) -
     })
     .await?;
 
-    inertia::flash("toast", "Reverted to draft.")?;
+    inertia::flash("toast", trans("Reverted to draft."))?;
 
     Ok(Redirect::back())
 }

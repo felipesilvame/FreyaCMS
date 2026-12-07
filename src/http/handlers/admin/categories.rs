@@ -4,6 +4,7 @@ use laravel::prelude::*;
 use laravel::validation::invalid;
 
 use crate::models::{Category, CategoryPolicy, User};
+use crate::support::trans;
 
 #[laravel::input(fills = Category)]
 #[validate(authenticated)]
@@ -47,7 +48,7 @@ pub async fn store(
 
     create!(Category { slug, ..&input }).await?;
 
-    inertia::flash("toast", "Category added.")?;
+    inertia::flash("toast", trans("Category added."))?;
 
     Ok(Redirect::back())
 }
@@ -67,7 +68,7 @@ pub async fn update(
 
     update!(category { slug, ..&input }).await?;
 
-    inertia::flash("toast", "Category updated.")?;
+    inertia::flash("toast", trans("Category updated."))?;
 
     Ok(Redirect::back())
 }
@@ -77,7 +78,7 @@ pub async fn destroy(Authenticated(user): Authenticated<User>, category: Categor
 
     category.delete().await?;
 
-    inertia::flash("toast", "Category deleted.")?;
+    inertia::flash("toast", trans("Category deleted."))?;
 
     Ok(Redirect::back())
 }

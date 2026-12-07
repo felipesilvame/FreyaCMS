@@ -1,11 +1,13 @@
 use laravel::auth::Auth;
 use laravel::hash::Password;
+use laravel::head::{self, Head};
 use laravel::inertia::{self, Page, props};
 use laravel::model::create;
 use laravel::prelude::*;
 
 use crate::http::handlers::admin::dashboard;
 use crate::models::{Role, SiteSettings, User};
+use crate::support::trans;
 
 #[laravel::input]
 #[validate(anyone)]
@@ -21,6 +23,8 @@ pub struct Register {
 
 pub async fn create() -> laravel::Result<Page> {
     ensure_registration_enabled().await?;
+
+    head::merge(Head::new().title(trans("Register")));
 
     Ok(inertia::render("Auth/Register", props! {}))
 }

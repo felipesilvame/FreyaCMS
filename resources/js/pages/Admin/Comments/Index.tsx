@@ -3,8 +3,10 @@ import { useState } from 'react';
 import Pagination from '@/components/Pagination';
 import { Badge, Button, EmptyState, Input, PageHeader } from '@/components/ui';
 import AdminLayout from '@/layouts/AdminLayout';
-import { cn, formatDate } from '@/lib/utils';
-import type { Comment, CommentStatus, Paginated } from '@/types';
+import { useI18n } from '@/i18n';
+import type { MessageKey } from '@/i18n';
+import { cn } from '@/lib/utils';
+import type { Comment, CommentStatus, Paginated, Post } from '@/types';
 
 interface Props {
     comments: Paginated<Comment>;
@@ -12,15 +14,24 @@ interface Props {
     counts: Record<CommentStatus, number>;
 }
 
-const tabs: { key: CommentStatus | null; label: string }[] = [
-    { key: null, label: 'All' },
-    { key: 'pending', label: 'Pending' },
-    { key: 'approved', label: 'Approved' },
-    { key: 'spam', label: 'Spam' },
-    { key: 'trash', label: 'Trash' },
+const tabs: { key: CommentStatus | null; label: MessageKey }[] = [
+    { key: null, label: 'common.all' },
+    { key: 'pending', label: 'status.pending' },
+    { key: 'approved', label: 'status.approved' },
+    { key: 'spam', label: 'status.spam' },
+    { key: 'trash', label: 'status.trash' },
 ];
 
+function postUrl(post: Post | undefined): string {
+    if (!post) {
+        return '/';
+    }
+
+    return post.kind === 'page' ? `/${post.slug}` : `/blog/${post.slug}`;
+}
+
 export default function Index({ comments, filters, counts }: Props) {
+    const { t, rich, formatDate } = useI18n();
     const [query, setQuery] = useState(filters.q);
 
     const visit = (status: CommentStatus | null, q: string) => {
@@ -34,20 +45,20 @@ export default function Index({ comments, filters, counts }: Props) {
         router.put(`/admin/comments/${comment.id}`, { status }, { preserveScroll: true });
 
     const destroy = (comment: Comment) => {
-        if (window.confirm('Delete this comment permanently?')) {
+        if (window.confirm(t('comments.confirm_delete'))) {
             router.delete(`/admin/comments/${comment.id}`, { preserveScroll: true });
         }
     };
 
     return (
         <>
-            <PageHeader title="Comments" description="Approve, hold, mark as spam or trash what readers write." />
+            <PageHeader title={t('comments.title')} description={t('comments.intro')} />
 
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                <nav className="flex flex-wrap gap-1 text-sm" aria-label="Status">
+                <nav className="flex flex-wrap gap-1 text-sm" aria-label={t('common.status')}>
                     {tabs.map((tab) => (
                         <button
-                            key={tab.label}
+                            key={tab.key ?? 'all'}
                             type="button"
                             onClick={() => visit(tab.key, query)}
                             className={cn(
@@ -57,7 +68,7 @@ export default function Index({ comments, filters, counts }: Props) {
                                     : 'text-slate-600 hover:bg-slate-200',
                             )}
                         >
-                            {tab.label}
+                            {t(tab.label)}
                             {tab.key && <span className="opacity-70"> ({counts[tab.key] ?? 0})</span>}
                         </button>
                     ))}
@@ -71,19 +82,19 @@ export default function Index({ comments, filters, counts }: Props) {
                 >
                     <Input
                         type="search"
-                        placeholder="Search comments…"
+                        placeholder={t('comments.search')}
                         value={query}
                         onChange={(event) => setQuery(event.target.value)}
                         className="w-56"
                     />
                     <Button variant="secondary" type="submit">
-                        Search
+                        {t('common.search')}
                     </Button>
                 </form>
             </div>
 
             {comments.data.length === 0 ? (
-                <EmptyState title="No comments here" />
+                <EmptyState title={t('comments.empty')} />
             ) : (
                 <ul className="flex flex-col gap-3">
                     {comments.data.map((comment) => (
@@ -98,19 +109,22 @@ export default function Index({ comments, filters, counts }: Props) {
                                         {comment.user && <Badge value={comment.user.role} className="ml-2" />}
                                     </p>
                                     <p className="text-xs text-slate-500">
-                                        {formatDate(comment.created_at, true)} on{' '}
-                                        {comment.post && (
-                                            <Link
-                                                href={
-                                                    comment.post.kind === 'page'
-                                                        ? `/${comment.post.slug}`
-                                                        : `/blog/${comment.post.slug}`
-                                                }
-                                                className="underline"
-                                            >
-                                                {comment.post.title}
-                                            </Link>
-                                        )}
+                                        {comment.post
+                                            ? rich(
+                                                  'comments.posted_on',
+                                                  {
+                                                      post: (chunk) => (
+                                                          <Link href={postUrl(comment.post)} className="underline">
+                                                              {chunk}
+                                                          </Link>
+                                                      ),
+                                                  },
+                                                  {
+                                                      date: formatDate(comment.created_at, true),
+                                                      title: comment.post.title,
+                                                  },
+                                              )
+                                            : formatDate(comment.created_at, true)}
                                     </p>
                                 </div>
                                 <Badge value={comment.status} />
@@ -123,7 +137,7 @@ export default function Index({ comments, filters, counts }: Props) {
                                         onClick={() => moderate(comment, 'approved')}
                                         className="text-emerald-700 hover:underline"
                                     >
-                                        Approve
+                                        {t('comments.approve')}
                                     </button>
                                 )}
                                 {comment.status !== 'pending' && (
@@ -132,7 +146,7 @@ export default function Index({ comments, filters, counts }: Props) {
                                         onClick={() => moderate(comment, 'pending')}
                                         className="text-amber-700 hover:underline"
                                     >
-                                        Hold
+                                        {t('comments.hold')}
                                     </button>
                                 )}
                                 {comment.status !== 'spam' && (
@@ -141,7 +155,7 @@ export default function Index({ comments, filters, counts }: Props) {
                                         onClick={() => moderate(comment, 'spam')}
                                         className="text-slate-600 hover:underline"
                                     >
-                                        Spam
+                                        {t('comments.spam')}
                                     </button>
                                 )}
                                 {comment.status !== 'trash' && (
@@ -150,7 +164,7 @@ export default function Index({ comments, filters, counts }: Props) {
                                         onClick={() => moderate(comment, 'trash')}
                                         className="text-slate-600 hover:underline"
                                     >
-                                        Trash
+                                        {t('comments.trash')}
                                     </button>
                                 )}
                                 <button
@@ -158,7 +172,7 @@ export default function Index({ comments, filters, counts }: Props) {
                                     onClick={() => destroy(comment)}
                                     className="text-red-600 hover:underline"
                                 >
-                                    Delete permanently
+                                    {t('common.delete_permanently')}
                                 </button>
                             </div>
                         </li>

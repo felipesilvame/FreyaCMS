@@ -2,11 +2,13 @@ import { Link, router, usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 import { Fragment, useState } from 'react';
 import Toast from '@/components/Toast';
+import { useI18n } from '@/i18n';
+import type { MessageKey } from '@/i18n';
 import { cn } from '@/lib/utils';
 import type { Permissions, SharedProps } from '@/types';
 
 interface NavItem {
-    label: string;
+    label: MessageKey;
     href: string;
     show?: keyof Permissions;
     match?: string;
@@ -14,23 +16,24 @@ interface NavItem {
 }
 
 const navigation: NavItem[] = [
-    { label: 'Dashboard', href: '/admin', match: '/admin' },
-    { label: 'Posts', href: '/admin/posts', show: 'posts' },
-    { label: 'Pages', href: '/admin/pages', show: 'pages' },
-    { label: 'Media', href: '/admin/media', show: 'media' },
-    { label: 'Categories', href: '/admin/categories', show: 'posts' },
-    { label: 'Tags', href: '/admin/tags', show: 'posts' },
-    { label: 'Comments', href: '/admin/comments', show: 'comments' },
-    { label: 'Menus', href: '/admin/menus', show: 'appearance' },
-    { label: 'Theme', href: '/admin/theme', show: 'appearance' },
-    { label: 'Settings', href: '/admin/settings', show: 'settings' },
-    { label: 'Users', href: '/admin/users', show: 'users' },
-    { label: 'Profile', href: '/admin/profile' },
-    { label: 'Return to website', href: '/', external: true },
+    { label: 'admin.nav.dashboard', href: '/admin', match: '/admin' },
+    { label: 'admin.nav.posts', href: '/admin/posts', show: 'posts' },
+    { label: 'admin.nav.pages', href: '/admin/pages', show: 'pages' },
+    { label: 'admin.nav.media', href: '/admin/media', show: 'media' },
+    { label: 'admin.nav.categories', href: '/admin/categories', show: 'posts' },
+    { label: 'admin.nav.tags', href: '/admin/tags', show: 'posts' },
+    { label: 'admin.nav.comments', href: '/admin/comments', show: 'comments' },
+    { label: 'admin.nav.menus', href: '/admin/menus', show: 'appearance' },
+    { label: 'admin.nav.theme', href: '/admin/theme', show: 'appearance' },
+    { label: 'admin.nav.settings', href: '/admin/settings', show: 'settings' },
+    { label: 'admin.nav.users', href: '/admin/users', show: 'users' },
+    { label: 'admin.nav.profile', href: '/admin/profile' },
+    { label: 'admin.nav.website', href: '/', external: true },
 ];
 
 export default function AdminLayout({ children }: { children: ReactNode }) {
     const page = usePage<SharedProps>();
+    const { t } = useI18n();
     const { auth, site } = page.props;
     const currentUrl = page.url;
     const [open, setOpen] = useState(false);
@@ -50,7 +53,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
     const logout = () => router.post('/logout');
 
     const nav = (
-        <nav aria-label="Admin" className="flex flex-col gap-0.5">
+        <nav aria-label={t('admin.nav_label')} className="flex flex-col gap-0.5">
             {items.map((item) => {
                 const className = cn(
                     'rounded-md px-3 py-2 text-sm font-medium transition',
@@ -63,12 +66,12 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
                     <Fragment key={item.href}>
                         <hr className="my-2 border-slate-200" />
                         <a href={item.href} className={className}>
-                            ← {item.label}
+                            ← {t(item.label)}
                         </a>
                     </Fragment>
                 ) : (
                     <Link key={item.href} href={item.href} onClick={() => setOpen(false)} className={className}>
-                        {item.label}
+                        {t(item.label)}
                     </Link>
                 );
             })}
@@ -86,7 +89,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
                             onClick={() => setOpen((value) => !value)}
                             aria-expanded={open}
                             aria-controls="admin-nav"
-                            aria-label="Toggle navigation"
+                            aria-label={t('admin.toggle_navigation')}
                         >
                             <span className="block h-0.5 w-5 bg-current" />
                             <span className="mt-1 block h-0.5 w-5 bg-current" />
@@ -102,7 +105,8 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
                                 href="/admin/profile"
                                 className="hidden text-slate-600 hover:text-slate-900 sm:inline"
                             >
-                                {auth.user.name} <span className="text-slate-400">· {auth.user.role}</span>
+                                {auth.user.name}{' '}
+                                <span className="text-slate-400">· {t(`roles.${auth.user.role}`)}</span>
                             </Link>
                         )}
                         <button
@@ -110,7 +114,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
                             onClick={logout}
                             className="rounded-md border border-slate-300 px-3 py-1.5 hover:bg-slate-50"
                         >
-                            Log out
+                            {t('admin.log_out')}
                         </button>
                     </div>
                 </div>

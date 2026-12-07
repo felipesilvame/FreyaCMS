@@ -1,29 +1,24 @@
 import { Form, Link } from '@inertiajs/react';
 import { Button, Card, Field, Input, PageHeader, Select } from '@/components/ui';
+import { useI18n } from '@/i18n';
 import AdminLayout from '@/layouts/AdminLayout';
 import type { Role, User } from '@/types';
 
 interface Props {
     user: User | null;
-    roles: { value: Role; label: string }[];
+    roles: { value: Role }[];
 }
 
-const roleHelp: Record<Role, string> = {
-    administrator: 'Full access, including settings, themes, menus and users.',
-    editor: 'Publishes and manages every post, page, category and comment.',
-    author: 'Writes, publishes and manages their own posts and uploads.',
-    contributor: 'Writes drafts and submits them for review. Cannot upload files.',
-    subscriber: 'Can sign in, comment and manage their profile.',
-};
-
 export default function Edit({ user, roles }: Props) {
+    const { t } = useI18n();
+
     return (
         <div className="max-w-2xl">
             <PageHeader
-                title={user ? `Edit ${user.name}` : 'Add user'}
+                title={user ? t('users.edit', { name: user.name }) : t('users.add')}
                 actions={
                     <Link href="/admin/users" className="text-sm text-slate-600 underline">
-                        Back to users
+                        {t('users.back')}
                     </Link>
                 }
             />
@@ -36,17 +31,17 @@ export default function Edit({ user, roles }: Props) {
                 >
                     {({ errors, processing }) => (
                         <>
-                            <Field label="Name" error={errors.name}>
+                            <Field label={t('common.name')} error={errors.name}>
                                 <Input name="name" defaultValue={user?.name ?? ''} required />
                             </Field>
-                            <Field label="Email" error={errors.email}>
+                            <Field label={t('common.email')} error={errors.email}>
                                 <Input type="email" name="email" defaultValue={user?.email ?? ''} required />
                             </Field>
-                            <Field label="Role" error={errors.role}>
+                            <Field label={t('common.role')} error={errors.role}>
                                 <Select name="role" defaultValue={user?.role ?? 'subscriber'}>
                                     {roles.map((role) => (
                                         <option key={role.value} value={role.value}>
-                                            {role.label}
+                                            {t(`roles.${role.value}`)}
                                         </option>
                                     ))}
                                 </Select>
@@ -54,21 +49,21 @@ export default function Edit({ user, roles }: Props) {
                             <ul className="rounded-md bg-slate-50 p-3 text-xs text-slate-600">
                                 {roles.map((role) => (
                                     <li key={role.value}>
-                                        <span className="font-medium text-slate-800">{role.label}:</span>{' '}
-                                        {roleHelp[role.value]}
+                                        <span className="font-medium text-slate-800">{t(`roles.${role.value}`)}:</span>{' '}
+                                        {t(`users.role_help.${role.value}`)}
                                     </li>
                                 ))}
                             </ul>
                             <Field
-                                label={user ? 'New password' : 'Password'}
-                                hint={user ? 'Leave empty to keep the current password.' : undefined}
+                                label={user ? t('users.new_password') : t('common.password')}
+                                hint={user ? t('users.keep_password_hint') : undefined}
                                 error={errors.password}
                             >
                                 <Input type="password" name="password" autoComplete="new-password" required={!user} />
                             </Field>
                             <div>
                                 <Button type="submit" disabled={processing}>
-                                    {user ? 'Save user' : 'Create user'}
+                                    {user ? t('users.save') : t('users.create')}
                                 </Button>
                             </div>
                         </>

@@ -1,6 +1,7 @@
 import { Form, router } from '@inertiajs/react';
 import { useState } from 'react';
 import { Button, Card, EmptyState, Field, Input, PageHeader, Select, Textarea } from '@/components/ui';
+import { useI18n } from '@/i18n';
 import AdminLayout from '@/layouts/AdminLayout';
 import type { Category } from '@/types';
 
@@ -18,6 +19,7 @@ function CategoryForm({
     categories: Category[];
     onDone?: () => void;
 }) {
+    const { t } = useI18n();
     const parents = categories.filter((item) => item.id !== category?.id);
 
     return (
@@ -30,15 +32,15 @@ function CategoryForm({
         >
             {({ errors, processing }) => (
                 <>
-                    <Field label="Name" error={errors.name}>
+                    <Field label={t('common.name')} error={errors.name}>
                         <Input name="name" defaultValue={category?.name ?? ''} required />
                     </Field>
-                    <Field label="Slug" hint="Leave empty to generate from the name." error={errors.slug}>
+                    <Field label={t('common.slug')} hint={t('common.slug_hint')} error={errors.slug}>
                         <Input name="slug" defaultValue={category?.slug ?? ''} />
                     </Field>
-                    <Field label="Parent" error={errors.parent_id}>
+                    <Field label={t('categories.parent')} error={errors.parent_id}>
                         <Select name="parent_id" defaultValue={category?.parent_id ?? ''}>
-                            <option value="">None</option>
+                            <option value="">{t('common.none')}</option>
                             {parents.map((parent) => (
                                 <option key={parent.id} value={parent.id}>
                                     {parent.name}
@@ -46,16 +48,16 @@ function CategoryForm({
                             ))}
                         </Select>
                     </Field>
-                    <Field label="Description" error={errors.description}>
+                    <Field label={t('common.description')} error={errors.description}>
                         <Textarea name="description" defaultValue={category?.description ?? ''} rows={2} />
                     </Field>
                     <div className="flex gap-2">
                         <Button type="submit" disabled={processing}>
-                            {category ? 'Save' : 'Add category'}
+                            {category ? t('common.save') : t('categories.add')}
                         </Button>
                         {onDone && (
                             <Button variant="ghost" onClick={onDone}>
-                                Cancel
+                                {t('common.cancel')}
                             </Button>
                         )}
                     </div>
@@ -66,38 +68,39 @@ function CategoryForm({
 }
 
 export default function Index({ categories, can_manage }: Props) {
+    const { t } = useI18n();
     const [editing, setEditing] = useState<number | null>(null);
     const byId = new Map(categories.map((category) => [category.id, category]));
 
     const destroy = (category: Category) => {
-        if (window.confirm(`Delete "${category.name}"? Posts in it are kept.`)) {
+        if (window.confirm(t('categories.confirm_delete', { name: category.name }))) {
             router.delete(`/admin/categories/${category.slug}`);
         }
     };
 
     return (
         <>
-            <PageHeader title="Categories" description="Group posts into broad topics. Categories can be nested." />
+            <PageHeader title={t('common.categories')} description={t('categories.intro')} />
 
             <div className="grid gap-6 lg:grid-cols-[320px_minmax(0,1fr)]">
                 {can_manage && (
-                    <Card title="Add a category">
+                    <Card title={t('categories.add_title')}>
                         <CategoryForm categories={categories} />
                     </Card>
                 )}
 
                 <div>
                     {categories.length === 0 ? (
-                        <EmptyState title="No categories yet" />
+                        <EmptyState title={t('categories.empty')} />
                     ) : (
                         <div className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
                             <table className="w-full text-left text-sm">
                                 <thead className="bg-slate-50 text-xs text-slate-500 uppercase">
                                     <tr>
-                                        <th className="px-4 py-2.5 font-medium">Name</th>
-                                        <th className="px-4 py-2.5 font-medium">Slug</th>
-                                        <th className="px-4 py-2.5 font-medium">Parent</th>
-                                        <th className="px-4 py-2.5 font-medium">Posts</th>
+                                        <th className="px-4 py-2.5 font-medium">{t('common.name')}</th>
+                                        <th className="px-4 py-2.5 font-medium">{t('common.slug')}</th>
+                                        <th className="px-4 py-2.5 font-medium">{t('categories.parent')}</th>
+                                        <th className="px-4 py-2.5 font-medium">{t('common.posts')}</th>
                                         {can_manage && <th className="px-4 py-2.5" />}
                                     </tr>
                                 </thead>
@@ -145,14 +148,14 @@ export default function Index({ categories, can_manage }: Props) {
                                                                 onClick={() => setEditing(category.id)}
                                                                 className="text-xs text-slate-600 hover:underline"
                                                             >
-                                                                Edit
+                                                                {t('common.edit')}
                                                             </button>
                                                             <button
                                                                 type="button"
                                                                 onClick={() => destroy(category)}
                                                                 className="ml-3 text-xs text-red-600 hover:underline"
                                                             >
-                                                                Delete
+                                                                {t('common.delete')}
                                                             </button>
                                                         </td>
                                                     )}

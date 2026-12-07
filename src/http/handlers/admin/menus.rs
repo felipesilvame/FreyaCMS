@@ -8,6 +8,7 @@ use serde_json::json;
 
 use crate::actions::blocks;
 use crate::models::{Category, Menu, MenuItem, MenuLocation, MenuPolicy, Post, PostStatus, User};
+use crate::support::trans;
 
 #[laravel::input(fills = Menu)]
 #[validate(authenticated)]
@@ -89,7 +90,7 @@ pub async fn store(
 
     create!(Menu { ..input }).await?;
 
-    inertia::flash("toast", "Menu created.")?;
+    inertia::flash("toast", trans("Menu created."))?;
 
     Ok(Redirect::back())
 }
@@ -139,7 +140,7 @@ pub async fn update(
         ids.insert(&item.key, created.id);
     }
 
-    inertia::flash("toast", "Menu saved.")?;
+    inertia::flash("toast", trans("Menu saved."))?;
 
     Ok(Redirect::back())
 }
@@ -149,7 +150,7 @@ pub async fn destroy(Authenticated(user): Authenticated<User>, menu: Menu) -> la
 
     menu.delete().await?;
 
-    inertia::flash("toast", "Menu deleted.")?;
+    inertia::flash("toast", trans("Menu deleted."))?;
 
     Ok(Redirect::back())
 }

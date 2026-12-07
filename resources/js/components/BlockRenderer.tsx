@@ -1,3 +1,4 @@
+import { useI18n } from '@/i18n';
 import { cn } from '@/lib/utils';
 import type { Block, ButtonVariant } from '@/types';
 
@@ -23,6 +24,8 @@ const hasBlockMarkup = /<(p|h[2-4]|ul|ol|blockquote)[\s>]/i;
 
 /** Renders sanitized blocks as semantic HTML. The server strips unsafe markup before it is ever stored. */
 export default function BlockRenderer({ blocks }: { blocks: Block[] }) {
+    const { t } = useI18n();
+
     return (
         <div className="prose-blocks">
             {blocks.map((block) => {
@@ -83,7 +86,7 @@ export default function BlockRenderer({ blocks }: { blocks: Block[] }) {
                             <div key={block.id} className="embed">
                                 <iframe
                                     src={block.url}
-                                    title="Embedded video"
+                                    title={t('site.embedded_video')}
                                     loading="lazy"
                                     allowFullScreen
                                     allow="autoplay; encrypted-media; picture-in-picture"

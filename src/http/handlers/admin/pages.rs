@@ -7,6 +7,7 @@ use serde_json::json;
 use crate::actions::posts::{self as workflow, RequestedStatus};
 use crate::http::handlers::admin::posts::{PostFilters, listing, status_counts, unique_slug};
 use crate::models::{Media, Post, PostKind, PostPolicy, User};
+use crate::support::trans;
 
 #[laravel::input(fills = Post)]
 #[validate(authenticated)]
@@ -91,7 +92,7 @@ pub async fn store(
     })
     .await?;
 
-    inertia::flash("toast", "Page created.")?;
+    inertia::flash("toast", trans("Page created."))?;
 
     Ok(redirect!(edit, &page))
 }
@@ -152,7 +153,7 @@ pub async fn update(
     })
     .await?;
 
-    inertia::flash("toast", "Page saved.")?;
+    inertia::flash("toast", trans("Page saved."))?;
 
     Ok(redirect!(edit, &post))
 }
@@ -163,7 +164,7 @@ pub async fn destroy(Authenticated(user): Authenticated<User>, post: Post) -> la
 
     post.delete().await?;
 
-    inertia::flash("toast", "Page deleted permanently.")?;
+    inertia::flash("toast", trans("Page deleted permanently."))?;
 
     Ok(redirect!(index))
 }

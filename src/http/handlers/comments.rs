@@ -5,6 +5,7 @@ use laravel::validation::{ValidRequest, invalid};
 
 use crate::actions::blocks;
 use crate::models::{Comment, CommentStatus, Post, SiteSettings, User};
+use crate::support::trans;
 
 #[laravel::input]
 #[validate(anyone)]
@@ -37,7 +38,7 @@ pub async fn store(post: Post, input: ValidRequest<StoreComment>) -> laravel::Re
     };
 
     if user.is_none() && !site.allow_guest_comments {
-        laravel::abort!(403, "Please log in to comment.");
+        laravel::abort!(403, trans("Please log in to comment."));
     }
 
     if let Some(parent_id) = form.parent_id
@@ -79,7 +80,7 @@ pub async fn store(post: Post, input: ValidRequest<StoreComment>) -> laravel::Re
         _ => "Thanks! Your comment is awaiting moderation.",
     };
 
-    inertia::flash("toast", message)?;
+    inertia::flash("toast", trans(message))?;
 
     Ok(Redirect::back())
 }

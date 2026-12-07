@@ -8,14 +8,14 @@ export function mediaUrl(media: Pick<Media, 'path'>): string {
     return `/storage/${media.path}`;
 }
 
-export function formatDate(value: string | null | undefined, withTime = false): string {
+export function formatDate(value: string | null | undefined, withTime = false, locale = 'en-US'): string {
     if (!value) {
         return '';
     }
 
     const date = new Date(value);
 
-    return date.toLocaleString('en-US', {
+    return date.toLocaleString(locale, {
         year: 'numeric',
         month: 'short',
         day: 'numeric',
@@ -72,8 +72,4 @@ export function slugify(value: string): string {
 
 export function newId(): string {
     return Math.random().toString(36).slice(2, 10);
-}
-
-export function capitalize(value: string): string {
-    return value.charAt(0).toUpperCase() + value.slice(1);
 }

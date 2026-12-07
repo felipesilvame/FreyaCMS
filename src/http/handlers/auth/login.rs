@@ -1,5 +1,6 @@
 use laravel::auth::Auth;
 use laravel::hash::Password;
+use laravel::head::{self, Head};
 use laravel::inertia::{self, Inertia, Page, props};
 use laravel::prelude::*;
 use laravel::rate_limit::{self, Limit};
@@ -7,6 +8,7 @@ use laravel::validation::ValidRequest;
 
 use crate::http::handlers::admin::dashboard;
 use crate::models::{SiteSettings, User};
+use crate::support::trans;
 
 #[laravel::input]
 #[validate(anyone)]
@@ -23,6 +25,8 @@ pub struct Login {
 #[laravel::auth::page(login)]
 pub async fn create() -> laravel::Result<Page> {
     let site = SiteSettings::load().await?;
+
+    head::merge(Head::new().title(trans("Log in")));
 
     Ok(inertia::render(
         "Auth/Login",

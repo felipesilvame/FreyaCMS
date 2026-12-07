@@ -1,8 +1,9 @@
 import { Form, router } from '@inertiajs/react';
 import { useState } from 'react';
 import { Button, Card, Checkbox, EmptyState, Field, Input, PageHeader, Select } from '@/components/ui';
+import { useI18n } from '@/i18n';
 import AdminLayout from '@/layouts/AdminLayout';
-import { capitalize, cn, newId } from '@/lib/utils';
+import { cn, newId } from '@/lib/utils';
 import type { Category, Menu, MenuItem, MenuLocation } from '@/types';
 
 interface PageOption {
@@ -53,6 +54,7 @@ function MenuBuilder({
     categories: Category[];
     locations: MenuLocation[];
 }) {
+    const { t } = useI18n();
     const [name, setName] = useState(menu.name);
     const [location, setLocation] = useState<string>(menu.location ?? '');
     const [items, setItems] = useState<DraftItem[]>(() => toDraft(menu.items ?? []));
@@ -87,7 +89,14 @@ function MenuBuilder({
     const addCustom = () =>
         setItems((list) => [
             ...list,
-            { key: newId(), parent_key: null, label: 'New link', url: '/', post_id: null, opens_in_new_tab: false },
+            {
+                key: newId(),
+                parent_key: null,
+                label: t('menus.new_link'),
+                url: '/',
+                post_id: null,
+                opens_in_new_tab: false,
+            },
         ]);
 
     const addFromPick = () => {
@@ -146,7 +155,7 @@ function MenuBuilder({
     };
 
     const destroy = () => {
-        if (window.confirm(`Delete the menu "${menu.name}"?`)) {
+        if (window.confirm(t('menus.confirm_delete', { name: menu.name }))) {
             router.delete(`/admin/menus/${menu.id}`);
         }
     };
@@ -156,25 +165,25 @@ function MenuBuilder({
             title={menu.name}
             actions={
                 <Button variant="danger" onClick={destroy}>
-                    Delete menu
+                    {t('menus.delete')}
                 </Button>
             }
         >
             <div className="flex flex-col gap-5">
                 <div className="grid gap-3 sm:grid-cols-2">
-                    <Field label="Menu name" error={errors.name}>
+                    <Field label={t('menus.name')} error={errors.name}>
                         <Input value={name} onChange={(event) => setName(event.target.value)} />
                     </Field>
                     <Field
-                        label="Display location"
-                        hint="Mobile falls back to the primary menu when empty."
+                        label={t('menus.display_location')}
+                        hint={t('menus.display_location_hint')}
                         error={errors.location}
                     >
                         <Select value={location} onChange={(event) => setLocation(event.target.value)}>
-                            <option value="">Not displayed</option>
+                            <option value="">{t('menus.not_displayed')}</option>
                             {locations.map((item) => (
                                 <option key={item} value={item}>
-                                    {capitalize(item)}
+                                    {t(`menus.locations.${item}`)}
                                 </option>
                             ))}
                         </Select>
@@ -182,10 +191,8 @@ function MenuBuilder({
                 </div>
 
                 <div>
-                    <h3 className="mb-2 text-sm font-medium text-slate-700">Menu items</h3>
-                    {items.length === 0 && (
-                        <p className="mb-2 text-sm text-slate-500">No items yet. Add pages or custom links below.</p>
-                    )}
+                    <h3 className="mb-2 text-sm font-medium text-slate-700">{t('menus.items')}</h3>
+                    {items.length === 0 && <p className="mb-2 text-sm text-slate-500">{t('menus.no_items')}</p>}
                     <ol className="flex flex-col gap-2">
                         {items.map((item, index) => {
                             const linked = item.post_id ? pages.find((page) => page.id === item.post_id) : undefined;
@@ -200,26 +207,29 @@ function MenuBuilder({
                                     )}
                                 >
                                     <div className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
-                                        <Field label="Label" error={errors[`${prefix}label`]}>
+                                        <Field label={t('menus.item_label')} error={errors[`${prefix}label`]}>
                                             <Input
                                                 value={item.label}
                                                 onChange={(event) => update(item.key, { label: event.target.value })}
                                             />
                                         </Field>
                                         {linked ? (
-                                            <Field label="Links to">
+                                            <Field label={t('menus.links_to')}>
                                                 <Input
-                                                    value={`${capitalize(linked.kind)}: ${linked.title}`}
+                                                    value={t('menus.linked', {
+                                                        kind: t(`kinds.${linked.kind}`),
+                                                        title: linked.title,
+                                                    })}
                                                     readOnly
                                                     className="bg-slate-100"
                                                 />
                                             </Field>
                                         ) : (
-                                            <Field label="URL" error={errors[`${prefix}url`]}>
+                                            <Field label={t('menus.url')} error={errors[`${prefix}url`]}>
                                                 <Input
                                                     value={item.url}
                                                     onChange={(event) => update(item.key, { url: event.target.value })}
-                                                    placeholder="/about or https://…"
+                                                    placeholder={t('menus.url_placeholder')}
                                                 />
                                             </Field>
                                         )}
@@ -227,7 +237,7 @@ function MenuBuilder({
                                             <Button
                                                 variant="ghost"
                                                 className="px-2"
-                                                aria-label="Move up"
+                                                aria-label={t('common.move_up')}
                                                 disabled={index === 0}
                                                 onClick={() => move(index, -1)}
                                             >
@@ -236,7 +246,7 @@ function MenuBuilder({
                                             <Button
                                                 variant="ghost"
                                                 className="px-2"
-                                                aria-label="Move down"
+                                                aria-label={t('common.move_down')}
                                                 disabled={index === items.length - 1}
                                                 onClick={() => move(index, 1)}
                                             >
@@ -246,7 +256,7 @@ function MenuBuilder({
                                                 <Button
                                                     variant="ghost"
                                                     className="px-2"
-                                                    aria-label="Outdent"
+                                                    aria-label={t('menus.outdent')}
                                                     onClick={() => outdent(item.key)}
                                                 >
                                                     ←
@@ -255,7 +265,7 @@ function MenuBuilder({
                                                 <Button
                                                     variant="ghost"
                                                     className="px-2"
-                                                    aria-label="Make sub-item"
+                                                    aria-label={t('menus.make_sub_item')}
                                                     disabled={index === 0}
                                                     onClick={() => indent(index)}
                                                 >
@@ -265,7 +275,7 @@ function MenuBuilder({
                                             <Button
                                                 variant="ghost"
                                                 className="px-2 text-red-600"
-                                                aria-label="Remove"
+                                                aria-label={t('common.remove')}
                                                 onClick={() => remove(item.key)}
                                             >
                                                 ✕
@@ -274,7 +284,7 @@ function MenuBuilder({
                                     </div>
                                     <div className="mt-2">
                                         <Checkbox
-                                            label="Open in a new tab"
+                                            label={t('menus.new_tab')}
                                             checked={item.opens_in_new_tab}
                                             onChange={(event) =>
                                                 update(item.key, { opens_in_new_tab: event.target.checked })
@@ -289,10 +299,10 @@ function MenuBuilder({
                 </div>
 
                 <div className="flex flex-wrap items-end gap-2 border-t border-slate-100 pt-4">
-                    <Field label="Add from your content" className="min-w-64">
+                    <Field label={t('menus.add_from_content')} className="min-w-64">
                         <Select value={pick} onChange={(event) => setPick(event.target.value)}>
-                            <option value="">Choose…</option>
-                            <optgroup label="Pages">
+                            <option value="">{t('menus.choose')}</option>
+                            <optgroup label={t('common.pages')}>
                                 {pages
                                     .filter((page) => page.kind === 'page')
                                     .map((page) => (
@@ -301,7 +311,7 @@ function MenuBuilder({
                                         </option>
                                     ))}
                             </optgroup>
-                            <optgroup label="Posts">
+                            <optgroup label={t('common.posts')}>
                                 {pages
                                     .filter((page) => page.kind === 'post')
                                     .map((page) => (
@@ -310,7 +320,7 @@ function MenuBuilder({
                                         </option>
                                     ))}
                             </optgroup>
-                            <optgroup label="Categories">
+                            <optgroup label={t('common.categories')}>
                                 {categories.map((category) => (
                                     <option key={category.id} value={`category:${category.id}`}>
                                         {category.name}
@@ -320,13 +330,13 @@ function MenuBuilder({
                         </Select>
                     </Field>
                     <Button variant="secondary" onClick={addFromPick} disabled={!pick}>
-                        Add to menu
+                        {t('menus.add_to_menu')}
                     </Button>
                     <Button variant="secondary" onClick={addCustom}>
-                        Add custom link
+                        {t('menus.add_custom_link')}
                     </Button>
                     <Button className="ml-auto" onClick={save} disabled={saving}>
-                        {saving ? 'Saving…' : 'Save menu'}
+                        {saving ? t('common.saving') : t('menus.save')}
                     </Button>
                 </div>
             </div>
@@ -335,19 +345,14 @@ function MenuBuilder({
 }
 
 export default function Index({ menus, pages, categories, locations }: Props) {
+    const { t } = useI18n();
+
     return (
         <>
-            <PageHeader
-                title="Menus"
-                description="Build the navigation shown in the header, the mobile drawer and the footer."
-            />
+            <PageHeader title={t('menus.title')} description={t('menus.intro')} />
 
             <div className="flex flex-col gap-6">
-                {menus.length === 0 && (
-                    <EmptyState title="No menus yet">
-                        Create your first menu below and assign it to the primary location.
-                    </EmptyState>
-                )}
+                {menus.length === 0 && <EmptyState title={t('menus.empty')}>{t('menus.empty_hint')}</EmptyState>}
 
                 {menus.map((menu) => (
                     <MenuBuilder
@@ -359,25 +364,25 @@ export default function Index({ menus, pages, categories, locations }: Props) {
                     />
                 ))}
 
-                <Card title="Create a menu">
+                <Card title={t('menus.create_title')}>
                     <Form action="/admin/menus" method="post" resetOnSuccess className="flex flex-wrap items-end gap-3">
                         {({ errors, processing }) => (
                             <>
-                                <Field label="Name" error={errors.name} className="min-w-56">
-                                    <Input name="name" required placeholder="Main navigation" />
+                                <Field label={t('common.name')} error={errors.name} className="min-w-56">
+                                    <Input name="name" required placeholder={t('menus.name_placeholder')} />
                                 </Field>
-                                <Field label="Location" error={errors.location}>
+                                <Field label={t('menus.location')} error={errors.location}>
                                     <Select name="location" defaultValue="">
-                                        <option value="">Not displayed</option>
+                                        <option value="">{t('menus.not_displayed')}</option>
                                         {locations.map((item) => (
                                             <option key={item} value={item}>
-                                                {capitalize(item)}
+                                                {t(`menus.locations.${item}`)}
                                             </option>
                                         ))}
                                     </Select>
                                 </Field>
                                 <Button type="submit" disabled={processing}>
-                                    Create menu
+                                    {t('menus.create')}
                                 </Button>
                             </>
                         )}

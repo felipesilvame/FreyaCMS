@@ -10,6 +10,7 @@ use serde::Serialize;
 
 use crate::actions::images;
 use crate::models::{Media, MediaKind, MediaPolicy, User};
+use crate::support::trans;
 
 #[laravel::query]
 #[derive(Serialize)]
@@ -151,7 +152,7 @@ pub async fn store(
         return Ok(Json(media).into_response());
     }
 
-    inertia::flash("toast", "File uploaded.")?;
+    inertia::flash("toast", trans("File uploaded."))?;
 
     Ok(Redirect::back().into_response())
 }
@@ -165,7 +166,7 @@ pub async fn update(
 
     update!(media { ..input }).await?;
 
-    inertia::flash("toast", "Details saved.")?;
+    inertia::flash("toast", trans("Details saved."))?;
 
     Ok(Redirect::back())
 }
@@ -176,7 +177,7 @@ pub async fn destroy(Authenticated(user): Authenticated<User>, media: Media) -> 
     storage::disk(&media.disk)?.delete(&media.path).await?;
     media.delete().await?;
 
-    inertia::flash("toast", "File deleted.")?;
+    inertia::flash("toast", trans("File deleted."))?;
 
     Ok(Redirect::back())
 }

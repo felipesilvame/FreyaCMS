@@ -4,6 +4,7 @@ use laravel::prelude::*;
 use laravel::validation::invalid;
 
 use crate::models::{Tag, TagPolicy, User};
+use crate::support::trans;
 
 #[laravel::input(fills = Tag)]
 #[validate(authenticated)]
@@ -40,7 +41,7 @@ pub async fn store(
 
     create!(Tag { slug, ..&input }).await?;
 
-    inertia::flash("toast", "Tag added.")?;
+    inertia::flash("toast", trans("Tag added."))?;
 
     Ok(Redirect::back())
 }
@@ -56,7 +57,7 @@ pub async fn update(
 
     update!(tag { slug, ..&input }).await?;
 
-    inertia::flash("toast", "Tag updated.")?;
+    inertia::flash("toast", trans("Tag updated."))?;
 
     Ok(Redirect::back())
 }
@@ -66,7 +67,7 @@ pub async fn destroy(Authenticated(user): Authenticated<User>, tag: Tag) -> lara
 
     tag.delete().await?;
 
-    inertia::flash("toast", "Tag deleted.")?;
+    inertia::flash("toast", trans("Tag deleted."))?;
 
     Ok(Redirect::back())
 }

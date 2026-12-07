@@ -12,6 +12,7 @@ use serde_json::json;
 
 use crate::actions::posts::{self as workflow, RequestedStatus};
 use crate::models::{Category, Media, Post, PostKind, PostPolicy, PostStatus, Tag, User};
+use crate::support::trans;
 
 #[laravel::query]
 #[derive(Serialize)]
@@ -113,7 +114,7 @@ pub async fn store(
     post.categories().sync(&input.category_ids).await?;
     post.tags().sync(&workflow::resolve_tags(&input.tags).await?).await?;
 
-    inertia::flash("toast", "Post created.")?;
+    inertia::flash("toast", trans("Post created."))?;
 
     Ok(redirect!(edit, &post))
 }
@@ -180,7 +181,7 @@ pub async fn update(
     post.categories().sync(&input.category_ids).await?;
     post.tags().sync(&workflow::resolve_tags(&input.tags).await?).await?;
 
-    inertia::flash("toast", "Post saved.")?;
+    inertia::flash("toast", trans("Post saved."))?;
 
     Ok(redirect!(edit, &post))
 }
@@ -191,7 +192,7 @@ pub async fn destroy(Authenticated(user): Authenticated<User>, post: Post) -> la
 
     post.delete().await?;
 
-    inertia::flash("toast", "Post deleted permanently.")?;
+    inertia::flash("toast", trans("Post deleted permanently."))?;
 
     Ok(redirect!(index))
 }

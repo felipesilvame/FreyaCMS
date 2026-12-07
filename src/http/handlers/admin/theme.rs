@@ -3,6 +3,7 @@ use laravel::prelude::*;
 use serde_json::json;
 
 use crate::models::{SitePolicy, SiteSettings, THEMES, User};
+use crate::support::trans;
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -44,7 +45,7 @@ pub async fn update(
 
     settings.save().await?;
 
-    inertia::flash("toast", "Appearance saved.")?;
+    inertia::flash("toast", trans("Appearance saved."))?;
 
     Ok(Redirect::back())
 }

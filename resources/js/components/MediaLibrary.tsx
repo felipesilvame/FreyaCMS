@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DragEvent } from 'react';
 import { Button, Field, Input, Modal, Select, inputClass } from '@/components/ui';
+import { useI18n } from '@/i18n';
 import { RequestError, fetchMedia, postJson, uploadMedia } from '@/lib/http';
 import { cn, formatBytes, mediaUrl } from '@/lib/utils';
 import type { Media, MediaKind } from '@/types';
@@ -55,6 +56,7 @@ export function Uploader({
     accept?: string;
     compact?: boolean;
 }) {
+    const { t, rich } = useI18n();
     const [dragging, setDragging] = useState(false);
     const [uploads, setUploads] = useState<UploadState[]>([]);
     const input = useRef<HTMLInputElement>(null);
@@ -79,7 +81,8 @@ export function Uploader({
                         onUploaded(media);
                     } catch (error) {
                         const message =
-                            error instanceof RequestError ? (error.errors.file ?? error.message) : 'Upload failed';
+                            (error instanceof RequestError && (error.errors.file ?? error.message)) ||
+                            t('media.upload_failed');
                         setUploads((state) =>
                             state.map((item, i) => (i === index ? { ...item, status: 'error', message } : item)),
                         );
@@ -89,7 +92,7 @@ export function Uploader({
 
             window.setTimeout(() => setUploads((state) => state.filter((item) => item.status === 'error')), 2500);
         },
-        [onUploaded],
+        [onUploaded, t],
     );
 
     const onDrop = (event: DragEvent<HTMLDivElement>) => {
@@ -114,16 +117,19 @@ export function Uploader({
                 )}
             >
                 <p className="text-sm text-slate-700">
-                    Drag and drop files here, or{' '}
-                    <button
-                        type="button"
-                        className="font-medium text-slate-900 underline"
-                        onClick={() => input.current?.click()}
-                    >
-                        browse
-                    </button>
+                    {rich('media.drop', {
+                        browse: (chunk) => (
+                            <button
+                                type="button"
+                                className="font-medium text-slate-900 underline"
+                                onClick={() => input.current?.click()}
+                            >
+                                {chunk}
+                            </button>
+                        ),
+                    })}
                 </p>
-                <p className="text-xs text-slate-500">Images, audio, video and documents up to 20 MB each.</p>
+                <p className="text-xs text-slate-500">{t('media.limits')}</p>
                 <input
                     ref={input}
                     type="file"
@@ -151,9 +157,9 @@ export function Uploader({
                             <span className="truncate">{item.name}</span>
                             <span>
                                 {item.status === 'uploading'
-                                    ? 'Uploading…'
+                                    ? t('media.uploading')
                                     : item.status === 'done'
-                                      ? 'Done'
+                                      ? t('media.done')
                                       : item.message}
                             </span>
                         </li>
@@ -173,6 +179,8 @@ export function MediaGrid({
     selectedId?: number | null;
     onSelect: (media: Media) => void;
 }) {
+    const { t } = useI18n();
+
     return (
         <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
             {items.map((media) => (
@@ -193,7 +201,7 @@ export function MediaGrid({
                                 {media.title ?? media.file_name}
                             </p>
                             <p className="text-[11px] text-slate-500">
-                                {media.kind} · {formatBytes(media.size)}
+                                {t(`media.kinds.${media.kind}`)} · {formatBytes(media.size)}
                             </p>
                         </div>
                     </button>
@@ -213,6 +221,7 @@ export function MediaPicker({
     onPick: (media: Media) => void;
     onClose: () => void;
 }) {
+    const { t } = useI18n();
     const [items, setItems] = useState<Media[]>([]);
     const [page, setPage] = useState(1);
     const [lastPage, setLastPage] = useState(1);
@@ -232,7 +241,7 @@ export function MediaPicker({
                 setError(null);
             })
             .catch((reason: unknown) => {
-                if (!cancelled) setError(reason instanceof Error ? reason.message : 'Could not load the library.');
+                if (!cancelled) setError(reason instanceof RequestError ? reason.message : '');
             })
             .finally(() => {
                 if (!cancelled) setLoading(false);
@@ -244,7 +253,7 @@ export function MediaPicker({
     }, [kind, query, page]);
 
     return (
-        <Modal title="Media library" onClose={onClose} wide>
+        <Modal title={t('media.title')} onClose={onClose} wide>
             <div className="flex flex-col gap-4">
                 <Uploader
                     compact
@@ -253,22 +262,22 @@ export function MediaPicker({
                 />
                 <Input
                     type="search"
-                    placeholder="Search files…"
+                    placeholder={t('media.search')}
                     value={query}
                     onChange={(event) => {
                         setPage(1);
                         setQuery(event.target.value);
                     }}
                 />
-                {error && <p className="text-sm text-red-600">{error}</p>}
+                {error !== null && <p className="text-sm text-red-600">{error || t('media.load_failed')}</p>}
                 {items.length === 0 && !loading ? (
-                    <p className="py-8 text-center text-sm text-slate-500">No files yet.</p>
+                    <p className="py-8 text-center text-sm text-slate-500">{t('media.none_yet')}</p>
                 ) : (
                     <MediaGrid items={items} onSelect={onPick} />
                 )}
                 {page < lastPage && (
                     <Button variant="secondary" onClick={() => setPage((value) => value + 1)} disabled={loading}>
-                        {loading ? 'Loading…' : 'Load more'}
+                        {loading ? t('media.loading') : t('media.load_more')}
                     </Button>
                 )}
             </div>
@@ -293,6 +302,7 @@ export function ImageEditor({ media, onSaved }: { media: Media; onSaved: (media:
         crop: null,
         scale: null,
     });
+    const { t } = useI18n();
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [lockRatio, setLockRatio] = useState(true);
@@ -333,9 +343,8 @@ export function ImageEditor({ media, onSaved }: { media: Media; onSaved: (media:
             onSaved(updated);
         } catch (reason) {
             setError(
-                reason instanceof RequestError
-                    ? (Object.values(reason.errors)[0] ?? reason.message)
-                    : 'The edit failed.',
+                (reason instanceof RequestError && (Object.values(reason.errors)[0] ?? reason.message)) ||
+                    t('media.editor.failed'),
             );
         } finally {
             setSaving(false);
@@ -343,6 +352,7 @@ export function ImageEditor({ media, onSaved }: { media: Media; onSaved: (media:
     };
 
     const crop = edit.crop;
+    const cropLabels = { x: 'X', y: 'Y', width: t('common.width'), height: t('common.height') };
     const preview = {
         transform: `rotate(${edit.rotate}deg) scaleX(${edit.flip_horizontal ? -1 : 1}) scaleY(${edit.flip_vertical ? -1 : 1})`,
     };
@@ -372,31 +382,33 @@ export function ImageEditor({ media, onSaved }: { media: Media; onSaved: (media:
 
             <div className="flex flex-wrap gap-2">
                 <Button variant="secondary" onClick={() => rotateBy(270)}>
-                    ⟲ Rotate left
+                    ⟲ {t('media.editor.rotate_left')}
                 </Button>
                 <Button variant="secondary" onClick={() => rotateBy(90)}>
-                    ⟳ Rotate right
+                    ⟳ {t('media.editor.rotate_right')}
                 </Button>
                 <Button
                     variant={edit.flip_horizontal ? 'primary' : 'secondary'}
                     onClick={() => setEdit((s) => ({ ...s, flip_horizontal: !s.flip_horizontal }))}
                 >
-                    ⇋ Flip horizontal
+                    ⇋ {t('media.editor.flip_horizontal')}
                 </Button>
                 <Button
                     variant={edit.flip_vertical ? 'primary' : 'secondary'}
                     onClick={() => setEdit((s) => ({ ...s, flip_vertical: !s.flip_vertical }))}
                 >
-                    ⇅ Flip vertical
+                    ⇅ {t('media.editor.flip_vertical')}
                 </Button>
             </div>
 
             <fieldset className="rounded-md border border-slate-200 p-3">
-                <legend className="px-1 text-xs font-semibold text-slate-600 uppercase">Crop</legend>
+                <legend className="px-1 text-xs font-semibold text-slate-600 uppercase">
+                    {t('media.editor.crop')}
+                </legend>
                 {crop ? (
                     <div className="grid grid-cols-4 gap-2">
                         {(['x', 'y', 'width', 'height'] as const).map((key) => (
-                            <Field key={key} label={key.toUpperCase()}>
+                            <Field key={key} label={cropLabels[key]}>
                                 <Input
                                     type="number"
                                     min={0}
@@ -410,21 +422,23 @@ export function ImageEditor({ media, onSaved }: { media: Media; onSaved: (media:
                             className="col-span-4 justify-start"
                             onClick={() => setEdit((s) => ({ ...s, crop: null }))}
                         >
-                            Remove crop
+                            {t('media.editor.remove_crop')}
                         </Button>
                     </div>
                 ) : (
                     <Button variant="secondary" onClick={() => setCrop({})}>
-                        Crop ({width}×{height})
+                        {t('media.editor.crop')} ({width}×{height})
                     </Button>
                 )}
             </fieldset>
 
             <fieldset className="rounded-md border border-slate-200 p-3">
-                <legend className="px-1 text-xs font-semibold text-slate-600 uppercase">Scale</legend>
+                <legend className="px-1 text-xs font-semibold text-slate-600 uppercase">
+                    {t('media.editor.scale')}
+                </legend>
                 {edit.scale ? (
                     <div className="flex flex-wrap items-end gap-2">
-                        <Field label="Width">
+                        <Field label={t('common.width')}>
                             <Input
                                 type="number"
                                 min={1}
@@ -432,7 +446,7 @@ export function ImageEditor({ media, onSaved }: { media: Media; onSaved: (media:
                                 onChange={(event) => setScale('width', Number(event.target.value))}
                             />
                         </Field>
-                        <Field label="Height">
+                        <Field label={t('common.height')}>
                             <Input
                                 type="number"
                                 min={1}
@@ -446,15 +460,15 @@ export function ImageEditor({ media, onSaved }: { media: Media; onSaved: (media:
                                 checked={lockRatio}
                                 onChange={(event) => setLockRatio(event.target.checked)}
                             />{' '}
-                            Keep ratio
+                            {t('media.editor.keep_ratio')}
                         </label>
                         <Button variant="ghost" onClick={() => setEdit((s) => ({ ...s, scale: null }))}>
-                            Reset
+                            {t('media.editor.reset')}
                         </Button>
                     </div>
                 ) : (
                     <Button variant="secondary" onClick={() => setScale('width', width)}>
-                        Scale ({width}×{height})
+                        {t('media.editor.scale')} ({width}×{height})
                     </Button>
                 )}
             </fieldset>
@@ -463,7 +477,7 @@ export function ImageEditor({ media, onSaved }: { media: Media; onSaved: (media:
 
             <div className="flex justify-end">
                 <Button onClick={() => void save()} disabled={!dirty || saving}>
-                    {saving ? 'Applying…' : 'Apply edits'}
+                    {saving ? t('media.editor.applying') : t('media.editor.apply')}
                 </Button>
             </div>
         </div>
@@ -471,13 +485,15 @@ export function ImageEditor({ media, onSaved }: { media: Media; onSaved: (media:
 }
 
 export function KindSelect({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+    const { t } = useI18n();
+
     return (
         <Select value={value} onChange={(event) => onChange(event.target.value)} className={cn(inputClass, 'w-auto')}>
-            <option value="">All types</option>
-            <option value="image">Images</option>
-            <option value="audio">Audio</option>
-            <option value="video">Video</option>
-            <option value="document">Documents</option>
+            <option value="">{t('media.filter.all')}</option>
+            <option value="image">{t('media.filter.image')}</option>
+            <option value="audio">{t('media.filter.audio')}</option>
+            <option value="video">{t('media.filter.video')}</option>
+            <option value="document">{t('media.filter.document')}</option>
         </Select>
     );
 }
