@@ -1,17 +1,44 @@
 use laravel::inertia::{self, Props, props};
 use laravel::prelude::*;
+use serde_json::json;
+
+use crate::actions::menus;
+use crate::models::{CategoryPolicy, CommentPolicy, MediaPolicy, PostPolicy, SitePolicy, SiteSettings, User};
 
 pub struct HandleInertiaRequests;
 
 impl inertia::Middleware for HandleInertiaRequests {
     async fn share(&self, request: &Request) -> laravel::Result<Props> {
+        let user: Option<User> = request.user().await?;
+        let site = SiteSettings::load().await?;
+        let menus = menus::located().await?;
+
+        let can = json!({
+            "posts": request.can(PostPolicy::view_any, ()).await?,
+            "create_posts": request.can(PostPolicy::create, ()).await?,
+            "pages": request.can(PostPolicy::create_page, ()).await?,
+            "media": request.can(MediaPolicy::view_any, ()).await?,
+            "upload": request.can(MediaPolicy::create, ()).await?,
+            "terms": request.can(CategoryPolicy::create, ()).await?,
+            "comments": request.can(CommentPolicy::view_any, ()).await?,
+            "settings": request.can(SitePolicy::manage_settings, ()).await?,
+            "appearance": request.can(SitePolicy::manage_appearance, ()).await?,
+            "users": request.can(SitePolicy::manage_users, ()).await?,
+        });
+
         Ok(props! {
-            name => laravel::config().app.name.clone(),
+            auth => json!({ "user": user, "can": can }),
+            site,
+            menus,
             status => request.session().ok().and_then(|session| session.get::<String>("status")),
         })
     }
 
     fn error_page(&self) -> Option<&str> {
         Some("Error")
+    }
+
+    fn configure(&self, config: inertia::Config) -> inertia::Config {
+        config.encrypt_history(true)
     }
 }

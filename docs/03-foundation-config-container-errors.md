@@ -157,7 +157,7 @@ Kernel (strip untrusted forwarded headers, assign request ID, create the Context
 ```ini
 APP_NAME="My Application"
 MAIL_FROM_NAME="${APP_NAME} Support"
-DATABASE_URL='postgres://app:s3cr$t@127.0.0.1/app'
+DATABASE_URL='mysql://app:s3cr$t@127.0.0.1/app'
 ```
 
 - `APP_ENV`: `local` on your machine, `production` on servers; unset ⇒ `production`. Production makes destructive commands confirm and only answers requests for the `APP_URL` host and subdomains.
@@ -165,7 +165,7 @@ DATABASE_URL='postgres://app:s3cr$t@127.0.0.1/app'
 - `APP_BASE_PATH`: only honored from the *process* environment (systemd `WorkingDirectory=`, container `WORKDIR`), never from `.env`.
 - Tests read `.env.testing` if present, else `.env`, then apply `src/testing.rs` overrides; missing `APP_KEY` gets a fresh one.
 
-This project's `.env.example` sets `APP_ENV=local`, `APP_DEBUG=true`, `APP_URL=http://localhost:8000`, `LOG_CHANNEL=stderr`, `LOG_LEVEL=info`, `DB_CONNECTION=postgres`, `DATABASE_URL=postgres://postgres@127.0.0.1/laravel`, and uses `${REVERB_*}` interpolation for the `VITE_REVERB_*` variables. It also carries two commented `OTEL_EXPORTER_OTLP_TRACES_*` lines for Sentry; see §3.9 for why they are inert today.
+This project's `.env.example` sets `APP_ENV=local`, `APP_DEBUG=true`, `APP_URL=http://localhost:8000`, `LOG_CHANNEL=stderr`, `LOG_LEVEL=info`, `DB_CONNECTION=mysql`, `DATABASE_URL=mysql://root@127.0.0.1/laravel`, and uses `${REVERB_*}` interpolation for the `VITE_REVERB_*` variables. It also carries two commented `OTEL_EXPORTER_OTLP_TRACES_*` lines for Sentry; see §3.9 for why they are inert today.
 
 ### 3.2 Configuration files: `#[config::section]` and `Env`
 
@@ -182,8 +182,8 @@ fn database(env: &Env) -> Database {
 
     database
         .add_connection(
-            "postgres",
-            ConnectionConfig::new("postgres://postgres@127.0.0.1/laravel"),
+            "mysql",
+            ConnectionConfig::new("mysql://root@127.0.0.1/laravel"),
         )
         .apply_env(env);
 
@@ -709,7 +709,7 @@ Initialize in `booted`, not `main`, because `.env` is loaded into the process ri
 Enable the `opentelemetry` Cargo feature on `laravel-rust` and set standard `OTEL_*` variables; export starts as soon as an endpoint is configured:
 
 ```toml
-laravel-rust = { version = "0.2", features = ["database-postgres", "redis", "sqs", "opentelemetry"] }
+laravel-rust = { version = "0.2", features = ["database-mysql", "redis", "sqs", "opentelemetry"] }
 ```
 
 ```ini
@@ -753,7 +753,7 @@ A custom provider replaces the `OTEL_*` exporter:
 
 It is installed before the Tokio runtime starts, so exporters needing a runtime at init (OTLP over gRPC) panic.
 
-**State in this project:** `Cargo.toml` enables `database-postgres`, `redis`, `sqs` but **not** `opentelemetry`. The commented `OTEL_EXPORTER_OTLP_TRACES_*` lines in `.env.example` therefore do nothing until the feature is added. `src/testing.rs` already sets `OTEL_SDK_DISABLED=true` so tests never export.
+**State in this project:** `Cargo.toml` enables `database-mysql`, `redis`, `sqs` but **not** `opentelemetry`. The commented `OTEL_EXPORTER_OTLP_TRACES_*` lines in `.env.example` therefore do nothing until the feature is added. `src/testing.rs` already sets `OTEL_SDK_DISABLED=true` so tests never export.
 
 ---
 

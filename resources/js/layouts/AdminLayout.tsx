@@ -1,0 +1,128 @@
+import { Link, router, usePage } from '@inertiajs/react';
+import type { ReactNode } from 'react';
+import { useState } from 'react';
+import Toast from '@/components/Toast';
+import { cn } from '@/lib/utils';
+import type { Permissions, SharedProps } from '@/types';
+
+interface NavItem {
+    label: string;
+    href: string;
+    show?: keyof Permissions;
+    match?: string;
+}
+
+const navigation: NavItem[] = [
+    { label: 'Dashboard', href: '/admin', match: '/admin' },
+    { label: 'Posts', href: '/admin/posts', show: 'posts' },
+    { label: 'Pages', href: '/admin/pages', show: 'pages' },
+    { label: 'Media', href: '/admin/media', show: 'media' },
+    { label: 'Categories', href: '/admin/categories', show: 'posts' },
+    { label: 'Tags', href: '/admin/tags', show: 'posts' },
+    { label: 'Comments', href: '/admin/comments', show: 'comments' },
+    { label: 'Menus', href: '/admin/menus', show: 'appearance' },
+    { label: 'Theme', href: '/admin/theme', show: 'appearance' },
+    { label: 'Settings', href: '/admin/settings', show: 'settings' },
+    { label: 'Users', href: '/admin/users', show: 'users' },
+    { label: 'Profile', href: '/admin/profile' },
+];
+
+export default function AdminLayout({ children }: { children: ReactNode }) {
+    const page = usePage<SharedProps>();
+    const { auth, site } = page.props;
+    const currentUrl = page.url;
+    const [open, setOpen] = useState(false);
+
+    const items = navigation.filter((item) => !item.show || auth.can[item.show]);
+
+    const isActive = (item: NavItem) => {
+        const path = currentUrl.split('?')[0];
+
+        return item.match ? path === item.match : path.startsWith(item.href);
+    };
+
+    const logout = () => router.post('/logout');
+
+    const nav = (
+        <nav aria-label="Admin" className="flex flex-col gap-0.5">
+            {items.map((item) => (
+                <Link
+                    key={item.href}
+                    href={item.href}
+                    onClick={() => setOpen(false)}
+                    className={cn(
+                        'rounded-md px-3 py-2 text-sm font-medium transition',
+                        isActive(item)
+                            ? 'bg-slate-900 text-white'
+                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                    )}
+                >
+                    {item.label}
+                </Link>
+            ))}
+        </nav>
+    );
+
+    return (
+        <div className="min-h-screen bg-slate-50 text-slate-900">
+            <header className="sticky top-0 z-30 border-b border-slate-200 bg-white">
+                <div className="flex items-center justify-between gap-4 px-4 py-3 lg:px-6">
+                    <div className="flex items-center gap-3">
+                        <button
+                            type="button"
+                            className="rounded-md p-2 text-slate-600 hover:bg-slate-100 lg:hidden"
+                            onClick={() => setOpen((value) => !value)}
+                            aria-expanded={open}
+                            aria-controls="admin-nav"
+                            aria-label="Toggle navigation"
+                        >
+                            <span className="block h-0.5 w-5 bg-current" />
+                            <span className="mt-1 block h-0.5 w-5 bg-current" />
+                            <span className="mt-1 block h-0.5 w-5 bg-current" />
+                        </button>
+                        <Link href="/admin" className="text-base font-semibold">
+                            {site.site_title}
+                        </Link>
+                        <a
+                            href="/"
+                            className="hidden text-sm text-slate-500 hover:text-slate-900 sm:inline"
+                            target="_blank"
+                            rel="noreferrer"
+                        >
+                            View site ↗
+                        </a>
+                    </div>
+                    <div className="flex items-center gap-3 text-sm">
+                        {auth.user && (
+                            <Link
+                                href="/admin/profile"
+                                className="hidden text-slate-600 hover:text-slate-900 sm:inline"
+                            >
+                                {auth.user.name} <span className="text-slate-400">· {auth.user.role}</span>
+                            </Link>
+                        )}
+                        <button
+                            type="button"
+                            onClick={logout}
+                            className="rounded-md border border-slate-300 px-3 py-1.5 hover:bg-slate-50"
+                        >
+                            Log out
+                        </button>
+                    </div>
+                </div>
+                {open && (
+                    <div id="admin-nav" className="border-t border-slate-200 p-3 lg:hidden">
+                        {nav}
+                    </div>
+                )}
+            </header>
+
+            <div className="mx-auto flex w-full max-w-7xl gap-8 px-4 py-6 lg:px-6">
+                <aside className="hidden w-52 shrink-0 lg:block">{nav}</aside>
+                <main className="min-w-0 flex-1">{children}</main>
+            </div>
+
+            <Toast />
+        </div>
+    );
+}

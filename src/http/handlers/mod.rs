@@ -1,1 +1,10 @@
-pub mod welcome;
+pub mod admin;
+pub mod auth;
+pub mod blog;
+pub mod categories;
+pub mod comments;
+pub mod feed;
+pub mod home;
+pub mod pages;
+pub mod sitemap;
+pub mod tags;

@@ -47,7 +47,7 @@ Key facts that differ from PHP Laravel:
 | Migrations | `up()`/`down()`, rollback. | **Forward-only**: a single `pub async fn migrate(tx)` per file, no `down`, no rollback command. |
 | Templates | Blade. | Inertia (React/Vue/Svelte) first; `.html` **MiniJinja** (Jinja syntax) templates for the root view, mail, and non-Inertia pages. |
 | Frontend tooling | Vite + laravel-vite-plugin. | **Vite Plus** (`vp`) with the same laravel plugin; `npm run check` runs lint + format via Vite Plus. |
-| Tests | PHPUnit/Pest in-process. | `cargo test`: each `tests/*.rs` file is its **own crate** linking against `app`. `#[laravel::test]` boots an isolated application and database per test. Needs a running PostgreSQL. |
+| Tests | PHPUnit/Pest in-process. | `cargo test`: each `tests/*.rs` file is its **own crate** linking against `app`. `#[laravel::test]` boots an isolated application and database per test. Needs a running MySQL server. |
 | CLI | `php artisan ...` | The app binary itself: `laravel <cmd>` (CLI wrapper) or `cargo run -- <cmd>`. `laravel list` shows all commands. |
 
 ---
@@ -246,13 +246,13 @@ Models, props, JSON responses use `serde`. `#[model]` already derives `Serialize
 
 | Item | State |
 | --- | --- |
-| Framework | `laravel-rust = "0.2"` resolved to **0.2.0** with features `database-postgres`, `redis`, `sqs` |
+| Framework | `laravel-rust = "0.2"` resolved to **0.2.0** with features `database-mysql`, `redis`, `sqs` |
 | Rust toolchain | `cargo 1.100.1`, `rustc 1.100.1` (framework requires ≥ 1.99). Cargo is in `~/.cargo/bin`, which this shell did not have on `PATH`. |
 | Node | v22.22.1 (package.json requires `^22.18.0 \|\| ^24.11.0 \|\| >=26`) |
 | `laravel` CLI | **not installed**; use `cargo run -- <command>` |
 | Build | A debug binary already exists at `target/debug/portfolio`; `cargo run -- list` and `route:list` work |
 | `.env` | Present, identical to `.env.example` except `APP_KEY` is set |
-| Database | `.env` points at `postgres://postgres@127.0.0.1/laravel`; **nothing is listening on 127.0.0.1:5432**, so `migrate`, `cargo test`, and the welcome page's session will fail until PostgreSQL runs |
+| Database | `.env` points at `mysql://root@127.0.0.1/laravel`, which has no password. MySQL is listening on 127.0.0.1:3306 but refuses `root` (`Access denied`), so `migrate`, `cargo test`, and the welcome page's session will fail until `DATABASE_URL` carries valid MySQL credentials |
 | Git | The `portfolio` directory is **not** a git repository |
 | Frontend | `node_modules/` installed; `public/build/` not yet built (`npm run build` or `npm run dev` needed) |
 | Tests | `tests/welcome.rs` and `tests/api.rs` (not yet run here because of the database) |
@@ -306,6 +306,6 @@ These came out of cross-checking the bundled 0.2.0 guides against this project's
 - Password reset tokens live in the **cache**, not a `password_reset_tokens` table. Verification and reset mail is queued, so a worker must run.
 - No Sanctum-style token issuance; stateless auth is an `impl RequestGuard` on a `#[singleton]` plus `Authenticate::via::<Guard>()`.
 - `auth.attempt(...)` failing yields a validation error (422 on `email`), not `false`.
-- Tests need a real PostgreSQL (or MySQL) server reachable at `DATABASE_URL`; `refresh_database()` creates numbered copies of the database per test, so the DB role needs `CREATE DATABASE`. Copies persist and are rebuilt when application code changes (`touch src/app.rs && cargo test` forces it).
+- Tests need a real MySQL server reachable at `DATABASE_URL`; `refresh_database()` creates numbered copies of the database per test, so the DB role needs `CREATE DATABASE`. Copies persist and are rebuilt when application code changes (`touch src/app.rs && cargo test` forces it).
 - HTTP client responses with non-2xx status are `Ok` until you call `ensure_successful()`.
 - Database connections are **sticky** by default since 0.2.0 (`DB_STICKY=false` to disable).

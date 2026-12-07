@@ -175,7 +175,7 @@ async fn prices_are_shown_in_euros(app: Application) {
   pub fn configure() -> ApplicationBuilder {
       crate::configure()
           .for_testing(env!("CARGO_MANIFEST_DIR"))
-          .with_env("DATABASE_URL", "postgres://postgres@127.0.0.1/laravel_test")
+          .with_env("DATABASE_URL", "mysql://root@127.0.0.1/laravel_test")
           .refresh_database()
   }
   ```
@@ -508,7 +508,7 @@ async fn cancelling_an_import_fails_it(app: Application) {
 | `assert_model_exists(&model)` | Row with the model's key exists |
 | `assert_model_missing(&model)` | No row with the model's key |
 
-`null` matches SQL NULL. Write dates in the database's text format (PostgreSQL `timestamptz`: `2026-10-23 12:00:00+00`). Failures show the closest rows. Use `.connection("reporting")` before `.await` for another connection.
+`null` matches SQL NULL. Write dates in the database's text format (MySQL `datetime`: `2026-10-23 12:00:00`). Failures show the closest rows. Use `.connection("reporting")` before `.await` for another connection.
 
 Often cleaner: reload the model and use standard assertions.
 
@@ -822,7 +822,7 @@ Line by line:
 | `("WORKFLOW_STORE", "memory")` | In-memory workflow state. |
 | `.refresh_database()` | Per-test numbered database copies, migrations, rollback transaction. Required for `seed`/`seed_once`. |
 
-Not overridden, so it comes from `.env` (or the shell): `DATABASE_URL`. `.env.example` sets it to `postgres://postgres@127.0.0.1/laravel`; the test copies are created on that server, named after that database with a numeric suffix. There is currently no `.env.testing` file in the project; adding one would be read instead of `.env`, with the overrides above still applied.
+Not overridden, so it comes from `.env` (or the shell): `DATABASE_URL`. `.env.example` sets it to `mysql://root@127.0.0.1/laravel`; the test copies are created on that server, named after that database with a numeric suffix. There is currently no `.env.testing` file in the project; adding one would be read instead of `.env`, with the overrides above still applied.
 
 ### `src/lib.rs`
 
@@ -852,8 +852,8 @@ Integration tests can only see `pub` items: `app::models`, `app::seeders`, `app:
 
 The `rust` job:
 
-- Starts a `postgres:18-alpine` service with `POSTGRES_PASSWORD=password`, `POSTGRES_DB=laravel`, port `5432`, and a `pg_isready` health check.
-- Exports `DATABASE_URL=postgres://postgres:password@127.0.0.1:5432/laravel`. There is no `.env` in CI, so `for_testing` fills in `APP_KEY` and the in-memory fallbacks, and the shell `DATABASE_URL` is used. The `postgres` superuser can create the per-test database copies.
+- Starts a `mysql:8.4` service with `MYSQL_ROOT_PASSWORD=password`, `MYSQL_DATABASE=laravel`, port `3306`, and a `mysqladmin ping` health check.
+- Exports `DATABASE_URL=mysql://root:password@127.0.0.1:3306/laravel`. There is no `.env` in CI, so `for_testing` fills in `APP_KEY` and the in-memory fallbacks, and the shell `DATABASE_URL` is used. The `root` user can create the per-test database copies.
 - Runs `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` (so warnings in `tests/*.rs` fail CI), then `cargo test`.
 - Sets `CARGO_INCREMENTAL=0` and `CARGO_BUILD_BUILD_DIR` for the cache action.
 
@@ -861,7 +861,7 @@ The `frontend` job (Node 24) type-checks, lints, and builds assets; it is indepe
 
 ## Footguns and gotchas for a PHP developer
 
-1. **Tests need a running PostgreSQL.** `refresh_database` creates and migrates real database copies on the server at `DATABASE_URL`. There is no SQLite-in-memory shortcut in the guide. The DB user must be allowed to `CREATE DATABASE`. Locally that means a Postgres reachable at the `.env` URL; in CI it is the service container.
+1. **Tests need a running MySQL server.** `refresh_database` creates and migrates real database copies on the server at `DATABASE_URL`. There is no SQLite-in-memory shortcut in the guide. The DB user must be allowed to `CREATE DATABASE`. Locally that means a MySQL server reachable at the `.env` URL; in CI it is the service container.
 2. **`let _ = fake()` disables the fake.** Every `fake()` returns a guard; `_` drops it on the same line. Write `let queue = queue::fake();` even if you never call a method on it. (`feature::fake` is the exception; it pins the flag and returns no handle.)
 3. **Never hardcode IDs.** Sequences keep counting across rolled-back tests, so `"id": 1` will pass on the first run and fail later. Use `user.id` from the model you created.
 4. **`acting_as`, `with_session`, `header` are per request.** There is no persistent `$this->actingAs()` for the whole test. Chain them on each request, and use `with_cookies_from(&response)` to carry a session forward.

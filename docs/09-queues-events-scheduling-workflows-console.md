@@ -895,7 +895,7 @@ stdout assertions: `assert_output_contains/missing`; stderr: `assert_error_outpu
 | `.env.example` | `QUEUE_CONNECTION=database`, `DB_QUEUE_*`, `REDIS_QUEUE_*`, `SQS_*`, `CACHE_STORE=database` | No `WORKFLOW_STORE` entry; default is `database`. |
 | `src/testing.rs` | Overrides `QUEUE_CONNECTION=sync`, `CACHE_STORE=memory`, `WORKFLOW_STORE=memory`, `MAIL_MAILER=log`, `BROADCAST_CONNECTION=discard` | Why dispatched jobs run inline in tests unless `queue::fake()` is used. |
 | `package.json` | `npm run dev` = `concurrently` of `dev:server` (`cargo run`), `dev:queue` (`cargo run --quiet -- queue:work`), `dev:vite` (`vp dev`) | `nodemon` restarts server and worker on changes to `src`, migrations, schema, `Cargo.*`, `.env`. |
-| `Cargo.toml` | `laravel-rust` features `database-postgres`, `redis`, `sqs`; `[lib] name = "app"` | The `redis`/`sqs` drivers are compiled in; the `app` crate name is what attribute discovery scans. |
+| `Cargo.toml` | `laravel-rust` features `database-mysql`, `redis`, `sqs`; `[lib] name = "app"` | The `redis`/`sqs` drivers are compiled in; the `app` crate name is what attribute discovery scans. |
 | `.agents/skills/queues-and-workflows/SKILL.md` | Project-local checklist for this area | Consistent with the guides. |
 
 Routes relevant here (from `laravel route:list`): `GET|POST|HEAD /_workflow/resume -> laravel::url::accept` is the framework's signed resume/webhook endpoint from section 6.6; `POST /broadcasting/auth` belongs to broadcasting.

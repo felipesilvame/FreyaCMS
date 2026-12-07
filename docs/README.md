@@ -26,6 +26,3 @@ Documentation for building this application on **Laravel for Rust** (`laravel-ru
 - Online: https://laravel.com/rust/docs (may describe a newer release).
 - Project conventions: [AGENTS.md](../AGENTS.md) and [.agents/skills/](../.agents/skills/).
 
-## Before the first `cargo test` / `migrate`
-
-PostgreSQL is not running on this machine (nothing on 127.0.0.1:5432) and the `laravel` CLI is not installed. See [14-developer-workflow-cli-deployment.md](14-developer-workflow-cli-deployment.md#prerequisites-on-this-machine).

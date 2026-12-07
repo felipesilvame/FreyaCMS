@@ -1,0 +1,79 @@
+import type { Media } from '@/types';
+
+export function cn(...classes: Array<string | false | null | undefined>): string {
+    return classes.filter(Boolean).join(' ');
+}
+
+export function mediaUrl(media: Pick<Media, 'path'>): string {
+    return `/storage/${media.path}`;
+}
+
+export function formatDate(value: string | null | undefined, withTime = false): string {
+    if (!value) {
+        return '';
+    }
+
+    const date = new Date(value);
+
+    return date.toLocaleString('en-US', {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+        ...(withTime ? { hour: 'numeric', minute: '2-digit' } : {}),
+    });
+}
+
+export function isoDate(value: string | null | undefined): string {
+    return value ? new Date(value).toISOString() : '';
+}
+
+/** Convert an RFC 3339 timestamp into the value a `datetime-local` input expects. */
+export function toLocalInput(value: string | null | undefined): string {
+    if (!value) {
+        return '';
+    }
+
+    const date = new Date(value);
+    const pad = (n: number) => String(n).padStart(2, '0');
+
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+/** Convert a `datetime-local` value back into RFC 3339 for the server. */
+export function fromLocalInput(value: string): string | null {
+    return value ? new Date(value).toISOString() : null;
+}
+
+export function formatBytes(bytes: number): string {
+    if (bytes < 1024) {
+        return `${bytes} B`;
+    }
+
+    const units = ['KB', 'MB', 'GB'];
+    let size = bytes / 1024;
+    let unit = 0;
+
+    while (size >= 1024 && unit < units.length - 1) {
+        size /= 1024;
+        unit += 1;
+    }
+
+    return `${size.toFixed(size >= 10 ? 0 : 1)} ${units[unit]}`;
+}
+
+export function slugify(value: string): string {
+    return value
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[̀-ͯ]/g, '')
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '');
+}
+
+export function newId(): string {
+    return Math.random().toString(36).slice(2, 10);
+}
+
+export function capitalize(value: string): string {
+    return value.charAt(0).toUpperCase() + value.slice(1);
+}

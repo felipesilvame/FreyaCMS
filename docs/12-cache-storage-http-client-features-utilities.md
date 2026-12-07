@@ -934,7 +934,7 @@ These control every draw in the test's application (session cleanup and feature 
 
 | Item | State in `portfolio` |
 | --- | --- |
-| `Cargo.toml` features on `laravel-rust = "0.2"` | `database-postgres`, `redis`, `sqs`. |
+| `Cargo.toml` features on `laravel-rust = "0.2"` | `database-mysql`, `redis`, `sqs`. |
 | Optional features **not** enabled | `s3`, `ses`, `opentelemetry`, `search`, `reverb` (also `database-mysql`, `database-sqlite`). |
 | `database/migrations/0001_01_01_000001_create_cache_table.rs` | Present; exactly `laravel::cache::tables!();` (creates `cache` and `cache_locks`). |
 | `features` table migration | **Absent.** Only `create_users_table`, `create_cache_table`, `create_jobs_table` exist. Add `laravel::feature::table!();` before using flags with `FEATURE_STORE=database`. |

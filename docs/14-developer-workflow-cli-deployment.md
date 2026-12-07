@@ -22,7 +22,7 @@ Day-to-day commands for this project, the full built-in command list captured fr
 | `php artisan queue:work`, `schedule:run`, `schedule:work` | same names |
 | `php artisan vendor:publish` | not applicable |
 | `php artisan storage:link` | not needed; `/storage` is served from `storage/app/public` by the framework |
-| Laravel Herd / Valet / Sail | none; the binary **is** the web server (Hyper on 127.0.0.1:8000). Only PostgreSQL (and optionally Redis) needs installing |
+| Laravel Herd / Valet / Sail | none; the binary **is** the web server (Hyper on 127.0.0.1:8000). Only MySQL (and optionally Redis) needs installing |
 
 ---
 
@@ -33,17 +33,17 @@ Day-to-day commands for this project, the full built-in command list captured fr
 | Rust 1.100.1 | installed | `~/.cargo/bin` must be on `PATH` (`export PATH="$HOME/.cargo/bin:$PATH"`, normally added to `~/.bashrc` by rustup) |
 | Node 22.22.1 | installed | OK for `package.json` engines |
 | `laravel` CLI | **missing** | install with `curl -fsSL https://laravel.com/install.sh \| sh` (puts `laravel` in `~/.laravel/bin`), or keep using `cargo run --` |
-| PostgreSQL | **not running** on 127.0.0.1:5432 | required by `migrate`, `cargo test`, sessions (`SESSION_DRIVER=database`), cache and queue (database drivers). Alternative: switch to SQLite (below) |
+| MySQL | **running** on 127.0.0.1:3306, but `.env` has no `root` password, so connections are refused (`Access denied`) | required by `migrate`, `cargo test`, sessions (`SESSION_DRIVER=database`), cache and queue (database drivers). Alternative: switch to SQLite (below) |
 | Redis | not required | only if you set `CACHE_STORE`/`SESSION_DRIVER`/`QUEUE_CONNECTION` to `redis` |
 | python3 | needed by `docs-path.sh` | |
 
 ### Option: SQLite for local development
-In `Cargo.toml` replace `database-postgres` with `database-sqlite` (both can't easily coexist for one `DB_CONNECTION`), then in `.env`:
+In `Cargo.toml` replace `database-mysql` with `database-sqlite` (both can't easily coexist for one `DB_CONNECTION`), then in `.env`:
 ```ini
 DB_CONNECTION=sqlite
 DATABASE_URL=sqlite://storage/app/database.sqlite?mode=rwc
 ```
-The docs recommend developing on the same database as production (CI uses Postgres 18), so prefer installing PostgreSQL.
+The docs recommend developing on the same database as production (CI uses MySQL 8.4), so prefer installing MySQL.
 
 ---
 
@@ -53,7 +53,7 @@ The docs recommend developing on the same database as production (CI uses Postgr
 export PATH="$HOME/.cargo/bin:$PATH"
 cd /var/www/felipe
 
-# 1. Database (Postgres example)
+# 1. Database (MySQL example)
 #    create a database named `laravel` or set DATABASE_URL; `migrate` offers to create it
 cargo run -- migrate            # creates users, sessions, cache*, jobs/job_batches/failed_jobs
 cargo run -- db:seed            # optional: Test User (test@example.com / "password")
@@ -162,7 +162,7 @@ cargo fmt && cargo clippy --all-targets && cargo test && cargo run -- route:list
 
 ## Continuous integration (`.github/workflows/ci.yml`)
 
-- **Rust job**: Postgres 18 service container; `cargo fmt --check`; `Swatinem/rust-cache`; `cargo clippy --all-targets -- -D warnings`; `cargo test` with `DATABASE_URL=postgres://postgres:password@127.0.0.1:5432/laravel`. `CARGO_BUILD_BUILD_DIR='{workspace-root}/target'` overrides the shared build dir so caching works in CI.
+- **Rust job**: MySQL 8.4 service container; `cargo fmt --check`; `Swatinem/rust-cache`; `cargo clippy --all-targets -- -D warnings`; `cargo test` with `DATABASE_URL=mysql://root:password@127.0.0.1:3306/laravel`. `CARGO_BUILD_BUILD_DIR='{workspace-root}/target'` overrides the shared build dir so caching works in CI.
 - **Frontend job**: Node 24, `npm ci`, `npm run types:check`, `npm run check`, `npm run build`.
 - Triggers: push to `main`/`master`/`0.x`, every pull request. Clippy warnings fail the build, so run `cargo clippy --all-targets -- -D warnings` locally before pushing.
 
@@ -186,7 +186,7 @@ APP_ENV=production
 APP_DEBUG=false
 APP_KEY=base64:...            # ./portfolio key:generate --show ; different from local
 APP_URL=https://example.com   # also used by the trusted-hosts middleware
-DATABASE_URL=postgres://app:secret@db.internal/portfolio
+DATABASE_URL=mysql://app:secret@db.internal/portfolio
 SERVER_HOST=0.0.0.0           # in containers / behind a load balancer
 SERVER_PORT=8000
 ```

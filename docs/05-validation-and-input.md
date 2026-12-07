@@ -652,7 +652,7 @@ pub struct StorePost {
 }
 ```
 
-The field type must match the column type. `each(exists(..))` runs one query per item, so cap the list with `max_items` and `bail`. Comparison follows the column's collation (PostgreSQL compares exactly), so pair `unique(User::email)` with `#[transform(lowercase)]`. Filters combine with `&`, `|`, `!`; with a table name use `laravel::db::col("archived_at").is_null()`. To compare against a route-bound model's key inside a filter, write `route::<Project>("project")`. In a `rules` hook, `Rule::unique(..)`/`Rule::exists(..)` return builders (`.ignore(id)`, `.filter(..)`); combine them with other rules in a tuple, not an array. `ignore = route("team")` resolves the record exactly as a `team: Team` handler argument would, so it also works with slug routes.
+The field type must match the column type. `each(exists(..))` runs one query per item, so cap the list with `max_items` and `bail`. Comparison follows the column's collation (PostgreSQL compares exactly; MySQL's default collation ignores case), so pair `unique(User::email)` with `#[transform(lowercase)]` to keep stored emails consistent. Filters combine with `&`, `|`, `!`; with a table name use `laravel::db::col("archived_at").is_null()`. To compare against a route-bound model's key inside a filter, write `route::<Project>("project")`. In a `rules` hook, `Rule::unique(..)`/`Rule::exists(..)` return builders (`.ignore(id)`, `.filter(..)`); combine them with other rules in a tuple, not an array. `ignore = route("team")` resolves the record exactly as a `team: Team` handler argument would, so it also works with slug routes.
 
 ### Passwords
 
@@ -870,7 +870,7 @@ Currently the application has only `src/http/handlers/welcome.rs` and no `src/ru
 - **Rule argument syntax is parenthesised**: `max_length(255)`, `one_of("a", "b")`, `unique(Post::title, ignore = route("post"))`. Not `max:255` strings.
 - **`one_of` on enums uses the Serde name** (`one_of("draft")`), and attribute conditional rules use the **Rust** field name even under `rename_all = "camelCase"`, while `rules` hooks and `Field::get` use the **request's** name.
 - **`each(exists(..))` is N queries.** Always pair with `max_items(n)` and `bail`.
-- **`unique` collation.** PostgreSQL compares exactly; add `#[transform(lowercase)]` to email fields.
+- **`unique` collation.** PostgreSQL compares exactly and MySQL's default collation ignores case. Either way, add `#[transform(lowercase)]` to email fields so stored values match.
 - **`ignore = user` and `current_password` need a session or request guard.** On stateless routes, add the rule in a `rules` hook with `Rule::unique(..).ignore(id)` or check in the handler.
 - **`image` rejects SVG and `mimes("csv")` rejects every CSV** (content sniffing). Use `extensions("csv")` for CSV and remember it only checks the name.
 - **`datetime` needs an offset.** `datetime-local` inputs can't pass it; use `date_format("%Y-%m-%dT%H:%M")` on a `String`.

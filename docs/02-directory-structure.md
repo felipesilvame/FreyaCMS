@@ -13,7 +13,7 @@ portfolio/
 ├── package.json, package-lock.json, tsconfig.json, vite.config.ts
 ├── AGENTS.md, CLAUDE.md       ← instructions for AI coding agents (CLAUDE.md just imports AGENTS.md)
 ├── .agents/skills/            ← 8 agent skills + docs-path.sh helper
-├── .github/workflows/ci.yml   ← CI: fmt, clippy -D warnings, cargo test (Postgres 18), npm checks
+├── .github/workflows/ci.yml   ← CI: fmt, clippy -D warnings, cargo test (MySQL 8.4), npm checks
 ├── LICENSE.md, README.md, .gitignore, .gitattributes
 │
 ├── src/                       ← app/ + bootstrap/ + config/ + routes/ in PHP
@@ -87,7 +87,7 @@ rust-version = "1.99"
 name = "app"                # DO NOT rename: tests and framework import `app::...`
 
 [dependencies]
-laravel-rust = { version = "0.2", features = ["database-postgres", "redis", "sqs"] }
+laravel-rust = { version = "0.2", features = ["database-mysql", "redis", "sqs"] }
 mimalloc = "0.1"            # faster allocator for many small allocations
 serde / serde_json          # (de)serialization used by models, props, JSON
 thiserror = "2"             # ergonomic custom error enums
@@ -115,7 +115,7 @@ Same variables you know plus Rust-specific ones. Notable groups:
 | App | `APP_NAME`, `APP_ENV`, `APP_KEY`, `APP_DEBUG`, `APP_URL` | local, debug on |
 | Server (not in file, available) | `SERVER_HOST`, `SERVER_PORT`, `SERVER_SHUTDOWN_TIMEOUT`, `SERVER_MAX_CONNECTIONS`, `APP_BASE_PATH` | 127.0.0.1:8000, 20 s, 8192 |
 | Logging | `LOG_CHANNEL=stderr`, `LOG_LEVEL=info`, optional `OTEL_EXPORTER_OTLP_*` | stderr |
-| Database | `DB_CONNECTION=postgres`, `DATABASE_URL=postgres://postgres@127.0.0.1/laravel` (+ `DB_MAX_CONNECTIONS`, `DB_STICKY`) | Postgres |
+| Database | `DB_CONNECTION=mysql`, `DATABASE_URL=mysql://root@127.0.0.1/laravel` (+ `DB_MAX_CONNECTIONS`, `DB_STICKY`) | MySQL |
 | Session | `SESSION_DRIVER=database`, `SESSION_LIFETIME=120`, `SESSION_ENCRYPT`, `SESSION_TABLE` | database |
 | Cache | `CACHE_STORE=database`, `DB_CACHE_*`, `REDIS_CACHE_DB` | database |
 | Queue | `QUEUE_CONNECTION=database`, `DB_QUEUE_*`, `REDIS_QUEUE*`, `SQS_*` | database |
@@ -147,7 +147,7 @@ Plugins: `laravel({ input: 'resources/js/app.tsx', refresh: ['resources/views/**
 `strict`, `jsx: react-jsx`, path alias `@/* → resources/js/*`.
 
 ### `.github/workflows/ci.yml`
-Two jobs. **Rust**: Postgres 18 service, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` with `DATABASE_URL` set and `CARGO_BUILD_BUILD_DIR` overridden back to `target/` so `rust-cache` works. **Frontend**: Node 24, `npm ci`, `types:check`, `check`, `build`.
+Two jobs. **Rust**: MySQL 8.4 service, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` with `DATABASE_URL` set and `CARGO_BUILD_BUILD_DIR` overridden back to `target/` so `rust-cache` works. **Frontend**: Node 24, `npm ci`, `types:check`, `check`, `build`.
 
 ---
 
@@ -196,7 +196,7 @@ This is where you add: services (`with_services`), boot hooks (`booted`), provid
 Builds the same app for tests: `.for_testing(env!("CARGO_MANIFEST_DIR"))` reads `.env.testing` or `.env`; `with_envs([...])` forces `APP_ENV=testing`, `QUEUE_CONNECTION=sync`, `CACHE_STORE=memory`, `SESSION_DRIVER=memory`, `MAIL_MAILER=log`, `BCRYPT_ROUNDS=4`, etc.; `.refresh_database()` gives each test an isolated DB. `#[laravel::test]` calls `app::testing::create` by default.
 
 ### `src/config/`
-- `database.rs`: `#[config::section] fn database(env: &Env) -> Database` starting from `Database::from_env(env)` and adding a named `postgres` connection; `.apply_env(env)` lets env override it.
+- `database.rs`: `#[config::section] fn database(env: &Env) -> Database` starting from `Database::from_env(env)` and adding a named `mysql` connection; `.apply_env(env)` lets env override it.
 - `cors.rs`: `#[config::section] fn cors() -> Cors` for `api/*` paths, any origin/method/header, no credentials.
 - `services.rs`: `#[derive(Section)] pub struct Sentry { #[env("SENTRY_DSN")] pub dsn: Option<String> }` – template for your own sections (Stripe keys etc.). Read as `Section<Sentry>` in handlers or `laravel::config().section::<Sentry>()`.
 New file → add `mod name;` to `src/config/mod.rs`.
@@ -268,7 +268,7 @@ async fn the_welcome_page_renders(app: Application) {
     app.get("/").await.assert_ok();
 }
 ```
-Only `pub` modules of `app` are reachable here. They need PostgreSQL (see testing doc).
+Only `pub` modules of `app` are reachable here. They need MySQL (see testing doc).
 
 ## `.agents/skills/`
 Eight skill files with project conventions, plus `writing-laravel-rust-apps/scripts/docs-path.sh`, which prints the path of the bundled docs for the installed framework version (requires `cargo`, `rustc`, `python3` on `PATH`). These skills are worth reading once; they are condensed, opinionated versions of the official guides and this documentation set follows them.

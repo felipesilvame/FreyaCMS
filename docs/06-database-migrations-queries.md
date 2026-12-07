@@ -9,7 +9,7 @@ This document describes how the `portfolio` application talks to its database an
 | Laravel PHP | Laravel for Rust (this project) | Notes |
 | --- | --- | --- |
 | `config/database.php` | `src/config/database.rs`: `#[config::section] fn database(env: &Env) -> Database` | Built from `Database::from_env(env)`, then `add_connection(name, ConnectionConfig)` |
-| `DB_CONNECTION`, `DB_HOST`, `DB_DATABASE`, ... | `DB_CONNECTION=postgres` + one `DATABASE_URL` | Driver chosen from the URL scheme (`postgres://`, `mysql://`, `mariadb://`, `sqlite:`) |
+| `DB_CONNECTION`, `DB_HOST`, `DB_DATABASE`, ... | `DB_CONNECTION=mysql` + one `DATABASE_URL` | Driver chosen from the URL scheme (`postgres://`, `mysql://`, `mariadb://`, `sqlite:`) |
 | `composer require` a PDO driver | Cargo feature on `laravel-rust`: `database-postgres`, `database-mysql`, `database-sqlite` | **New.** Without a feature `laravel::db` does not exist |
 | `DB::select('... ?', [$x])` | `db::query!("... {x}").select().await?` | Captured variables are always bound parameters |
 | `DB::insert` / `update` / `delete` / `statement` / `unprepared` | `.insert()`, `.update()`, `.delete()`, `.statement()`, `.unprepared()` on `db::query!` | `update`/`delete` return rows affected |
@@ -58,14 +58,14 @@ The database layer is built on sqlx. Each driver is compiled in only when its Ca
 | `database-mysql` | MySQL and MariaDB |
 | `database-sqlite` | SQLite |
 
-This project's `Cargo.toml` enables PostgreSQL, Redis and SQS:
+This project's `Cargo.toml` enables MySQL, Redis and SQS:
 
 ```toml
 [dependencies]
-laravel-rust = { version = "0.2", features = ["database-postgres", "redis", "sqs"] }
+laravel-rust = { version = "0.2", features = ["database-mysql", "redis", "sqs"] }
 ```
 
-Without a database feature, the `laravel::db` module does not exist at all, and the `database` session, cache and queue drivers (which this project uses via `.env`) cannot run. To use SQLite locally, replace `database-postgres` with `database-sqlite` and set:
+Without a database feature, the `laravel::db` module does not exist at all, and the `database` session, cache and queue drivers (which this project uses via `.env`) cannot run. To use SQLite locally, replace `database-mysql` with `database-sqlite` and set:
 
 ```ini
 DB_CONNECTION=sqlite
@@ -92,8 +92,8 @@ fn database(env: &Env) -> Database {
 
     database
         .add_connection(
-            "postgres",
-            ConnectionConfig::new("postgres://postgres@127.0.0.1/laravel"),
+            "mysql",
+            ConnectionConfig::new("mysql://root@127.0.0.1/laravel"),
         )
         .apply_env(env);
 
@@ -102,14 +102,14 @@ fn database(env: &Env) -> Database {
 ```
 
 - `Database::from_env(env)` makes the default connection read `DB_CONNECTION`, `DATABASE_URL`, `DB_MAX_CONNECTIONS`, `DB_TIME_PRECISION` and the read/write replica variables.
-- `add_connection("postgres", ConnectionConfig::new(url))` registers a named connection with a hard-coded fallback URL.
+- `add_connection("mysql", ConnectionConfig::new(url))` registers a named connection with a hard-coded fallback URL.
 - `.apply_env(env)` on that connection means every environment variable that is set replaces the setting it names, while unset variables leave the code-configured value in place. In practice `DATABASE_URL` from `.env` wins over the literal in the file.
 
 `.env.example` ships with:
 
 ```ini
-DB_CONNECTION=postgres
-DATABASE_URL=postgres://postgres@127.0.0.1/laravel
+DB_CONNECTION=mysql
+DATABASE_URL=mysql://root@127.0.0.1/laravel
 ```
 
 The driver is chosen from the URL scheme. Use `mariadb://` (not `mysql://`) for MariaDB so the query builder emits MariaDB-compatible SQL.
@@ -663,7 +663,7 @@ Each statement commits immediately and the migration is recorded only when `migr
 
 ### MySQL / MariaDB DDL caveat
 
-MySQL and MariaDB implicitly commit on every DDL statement, so a failing migration there can leave earlier statements applied. Keep each table change in its own migration file if MySQL is a target. (This project targets PostgreSQL.)
+MySQL and MariaDB implicitly commit on every DDL statement, so a failing migration there can leave earlier statements applied. Keep each table change in its own migration file if MySQL is a target. (This project targets MySQL.)
 
 ### Engine-specific SQL
 
@@ -727,7 +727,7 @@ fn main() {
 ### Schema dumps (squashing)
 
 ```shell
-laravel schema:dump            # writes database/schema/postgres-schema.sql
+laravel schema:dump            # writes database/schema/mysql-schema.sql
 laravel schema:dump --prune    # and deletes the .rs migrations (package ones untouched)
 laravel migrate:fresh --schema-path=database/schema/archive-schema.sql
 ```
@@ -949,7 +949,7 @@ One default seeder creating a single test user through the `User` factory with f
 - `src/lib.rs`: `#[path = "../database/seeders/mod.rs"] pub mod seeders;`.
 - `src/config/database.rs`: the `database` config section shown in section 3; `src/config/mod.rs` declares `mod database;` (no `redis.rs`, so Redis uses `from_env` defaults).
 - `src/testing.rs`: `.refresh_database()` on the test builder, so tests run against numbered copies of the `DATABASE_URL` database built from these migrations and roll back per test.
-- `Cargo.toml`: `features = ["database-postgres", "redis", "sqs"]`.
+- `Cargo.toml`: `features = ["database-mysql", "redis", "sqs"]`.
 - `database/schema/` does not exist yet; it appears after the first `laravel schema:dump`.
 
 ---
@@ -978,9 +978,9 @@ One default seeder creating a single test user through the `User` factory with f
 20. **Default seeder is not re-runnable.** `test@example.com` has a unique index. Local: `migrate:fresh --seed`. Production seeders: `upsert`/`first_or_create`.
 21. **Redis keys have no prefix.** Shared servers across environments need distinct `REDIS_DB`/`REDIS_CACHE_DB`. A database number in `REDIS_URL` overrides both.
 22. **Blocking Redis commands on the shared connection stall every request.** Use `.dedicated()`.
-23. **Schema dumps need the database CLI** (`pg_dump`/`psql`) wherever they are produced or loaded, including CI and production.
+23. **Schema dumps need the database CLI** (`mysqldump`/`mysql`) wherever they are produced or loaded, including CI and production.
 24. **`DB_TIME_PRECISION` changes after the fact need a migration** with `.precision(n).change()` on existing time columns.
-25. **Cargo features gate whole modules.** Drop `database-postgres` and `laravel::db` disappears, along with the database session/cache/queue drivers this `.env.example` relies on.
+25. **Cargo features gate whole modules.** Drop `database-mysql` and `laravel::db` disappears, along with the database session/cache/queue drivers this `.env.example` relies on.
 
 ---
 

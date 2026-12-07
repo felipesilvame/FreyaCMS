@@ -195,7 +195,7 @@ What `attempt` does:
 - Takes as long to fail whether or not the account exists.
 - Rehashes the password automatically when `BCRYPT_ROUNDS` changed since it was stored.
 
-`#[transform(lowercase)]` matters on PostgreSQL and SQLite, where text comparison is case-sensitive.
+`#[transform(lowercase)]` matters on PostgreSQL and SQLite, where text comparison is case-sensitive. MySQL's default collation compares case-insensitively, but the transform still keeps stored addresses consistent.
 
 ### 4.3 Remember me
 
@@ -968,7 +968,7 @@ Rules the docs stress:
 10. **`Authenticate` without a marked `login` page returns 401** to browsers as well. Mark `#[laravel::auth::page(login)]` as soon as you add the page; mark `home` so `RedirectIfAuthenticated` doesn't fall back to `/`.
 11. **Reset tokens live in the cache store, not a table.** `CACHE_STORE=memory` on more than one server breaks resets. This project uses `database`.
 12. **Mail is queued.** Verification and reset emails need a running queue worker, even with `MAIL_MAILER=log`.
-13. **Case-sensitive emails on PostgreSQL/SQLite.** Always `#[transform(lowercase)]` on `email` in login and sign-up forms, or `unique(User::email)` and `attempt` will treat `Taylor@` and `taylor@` as different users.
+13. **Email case.** PostgreSQL and SQLite compare text case-sensitively, so `Taylor@` and `taylor@` are different users there. MySQL's default collation treats them as the same. Either way, always `#[transform(lowercase)]` on `email` in login and sign-up forms so stored values match.
 14. **`before` is skipped for guests**, so an `Option<&User>` ability still runs for guests even if `before` would deny them.
 15. **Async policy `Err` is a 500, not a denial.** Return `Ok(Access::deny(..))` for business rules; reserve `Err` for real failures.
 16. **Encrypted columns are opaque to SQL.** `.eq()` doesn't compile on them. Store a hash in a second indexed column for lookups.

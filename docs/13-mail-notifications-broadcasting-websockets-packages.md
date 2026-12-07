@@ -942,7 +942,7 @@ Per-test overrides use `configure().with_envs([..]).create()`; boot checks are t
 | --- | --- | --- |
 | Channel authorization | `/var/www/felipe/src/routes/channels.rs` | Contains only the starter `channel.private("example-channel", async \|\| true);`. Wired in `src/app.rs` via `routing.channels(routes::channels::routes)`; `route:list` shows `POST /broadcasting/auth → laravel::channels::Channels`. |
 | Broadcast connection | `.env.example`: `BROADCAST_CONNECTION=log`; `REVERB_APP_ID/KEY/SECRET` empty; `REVERB_HOST=localhost`, `REVERB_PORT=8080`, `REVERB_SCHEME=http`; `VITE_REVERB_*` mirror them | Logs broadcasts; nothing reaches a browser until `reverb` is enabled and credentials set. |
-| `reverb` Cargo feature | `Cargo.toml`: `laravel-rust = { version = "0.2", features = ["database-postgres", "redis", "sqs"] }` | Not enabled. Add `"reverb"` to run `laravel reverb:start` locally. |
+| `reverb` Cargo feature | `Cargo.toml`: `laravel-rust = { version = "0.2", features = ["database-mysql", "redis", "sqs"] }` | Not enabled. Add `"reverb"` to run `laravel reverb:start` locally. |
 | Mail | `.env.example`: `MAIL_MAILER=log`, `MAIL_FROM_ADDRESS=hello@example.com`, `MAIL_FROM_NAME="${APP_NAME}"`, `RESEND_API_KEY=` | No `src/mail.rs` and no `resources/views/mail/` yet (`resources/views/` holds only `app.html`). `ses` feature not enabled. |
 | SMS | `.env.example`: `SMS_SENDER=log`, `SMS_FROM=`, `TELNYX_KEY=`, `TELNYX_MESSAGING_PROFILE_ID=` | Logs only. |
 | Slack | `.env.example`: `SLACK_BOT_TOKEN=`, `SLACK_SIGNING_SECRET=` | No actions or interactions route yet. |

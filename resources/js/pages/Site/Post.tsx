@@ -1,0 +1,296 @@
+import { Form, Link, usePage } from '@inertiajs/react';
+import { useState } from 'react';
+import BlockRenderer from '@/components/BlockRenderer';
+import SiteLayout from '@/layouts/SiteLayout';
+import { cn, formatDate, isoDate, mediaUrl } from '@/lib/utils';
+import type { Comment, Post, SharedProps } from '@/types';
+
+interface Props {
+    post: Post;
+    comments: Comment[];
+    comments_open: boolean;
+    can_comment: boolean;
+    preview: boolean;
+}
+
+const inputClass =
+    'w-full rounded-md border border-site-border bg-site-bg px-3 py-2 text-sm focus:border-accent focus:outline-none';
+
+function CommentForm({ post, parentId, onDone }: { post: Post; parentId: number | null; onDone?: () => void }) {
+    const { auth } = usePage<SharedProps>().props;
+
+    return (
+        <Form
+            action={`/posts/${post.id}/comments`}
+            method="post"
+            resetOnSuccess
+            onSuccess={onDone}
+            options={{ preserveScroll: true }}
+            className="flex flex-col gap-3"
+        >
+            {({ errors, processing }) => (
+                <>
+                    {parentId && <input type="hidden" name="parent_id" value={parentId} />}
+                    {/* Honeypot: real visitors never see or fill this field. */}
+                    <div className="hidden" aria-hidden="true">
+                        <label>
+                            Website <input type="text" name="website" tabIndex={-1} autoComplete="off" />
+                        </label>
+                    </div>
+                    {!auth.user && (
+                        <div className="grid gap-3 sm:grid-cols-2">
+                            <label className="flex flex-col gap-1 text-sm">
+                                Name
+                                <input name="author_name" required className={inputClass} />
+                                {errors.author_name && (
+                                    <span className="text-xs text-red-600">{errors.author_name}</span>
+                                )}
+                            </label>
+                            <label className="flex flex-col gap-1 text-sm">
+                                Email <span className="text-xs text-site-muted">(not published)</span>
+                                <input type="email" name="author_email" className={inputClass} />
+                                {errors.author_email && (
+                                    <span className="text-xs text-red-600">{errors.author_email}</span>
+                                )}
+                            </label>
+                            <label className="flex flex-col gap-1 text-sm sm:col-span-2">
+                                Website <span className="text-xs text-site-muted">(optional)</span>
+                                <input type="url" name="author_url" className={inputClass} />
+                                {errors.author_url && <span className="text-xs text-red-600">{errors.author_url}</span>}
+                            </label>
+                        </div>
+                    )}
+                    <label className="flex flex-col gap-1 text-sm">
+                        {parentId ? 'Your reply' : 'Comment'}
+                        <textarea name="body" required rows={4} className={inputClass} />
+                        {errors.body && <span className="text-xs text-red-600">{errors.body}</span>}
+                    </label>
+                    {errors.parent_id && <p className="text-xs text-red-600">{errors.parent_id}</p>}
+                    <div className="flex gap-2">
+                        <button
+                            type="submit"
+                            disabled={processing}
+                            className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-white disabled:opacity-60"
+                        >
+                            {processing ? 'Posting…' : parentId ? 'Post reply' : 'Post comment'}
+                        </button>
+                        {onDone && (
+                            <button type="button" onClick={onDone} className="px-3 py-2 text-sm text-site-muted">
+                                Cancel
+                            </button>
+                        )}
+                    </div>
+                </>
+            )}
+        </Form>
+    );
+}
+
+function CommentItem({
+    comment,
+    replies,
+    post,
+    canComment,
+}: {
+    comment: Comment;
+    replies: Comment[];
+    post: Post;
+    canComment: boolean;
+}) {
+    const [replying, setReplying] = useState(false);
+
+    return (
+        <li className="flex flex-col gap-3">
+            <article className="rounded-lg border border-site-border bg-site-surface p-4">
+                <header className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
+                    <span className="font-semibold">
+                        {comment.author_url ? (
+                            <a
+                                href={comment.author_url}
+                                rel="nofollow noopener noreferrer"
+                                target="_blank"
+                                className="hover:text-accent"
+                            >
+                                {comment.author_name}
+                            </a>
+                        ) : (
+                            comment.author_name
+                        )}
+                        {comment.user && comment.user.role !== 'subscriber' && (
+                            <span className="ml-2 rounded bg-accent/10 px-1.5 py-0.5 text-xs text-accent">Staff</span>
+                        )}
+                    </span>
+                    <time dateTime={isoDate(comment.created_at)} className="text-xs text-site-muted">
+                        {formatDate(comment.created_at, true)}
+                    </time>
+                </header>
+                <p className="mt-2 text-sm leading-relaxed whitespace-pre-line">{comment.body}</p>
+                {canComment && !replying && (
+                    <button
+                        type="button"
+                        onClick={() => setReplying(true)}
+                        className="mt-2 text-xs font-medium text-accent hover:underline"
+                    >
+                        Reply
+                    </button>
+                )}
+                {replying && (
+                    <div className="mt-3">
+                        <CommentForm post={post} parentId={comment.id} onDone={() => setReplying(false)} />
+                    </div>
+                )}
+            </article>
+            {replies.length > 0 && (
+                <ul className="ml-6 flex flex-col gap-3 border-l-2 border-site-border pl-4 sm:ml-10">
+                    {replies.map((reply) => (
+                        <CommentItem key={reply.id} comment={reply} replies={[]} post={post} canComment={false} />
+                    ))}
+                </ul>
+            )}
+        </li>
+    );
+}
+
+export default function PostPage({ post, comments, comments_open, can_comment, preview }: Props) {
+    const { site, auth } = usePage<SharedProps>().props;
+    const isPage = post.kind === 'page';
+    const topLevel = comments.filter((comment) => comment.parent_id === null);
+    const repliesOf = (parent: Comment) => comments.filter((comment) => comment.parent_id === parent.id);
+    const editUrl = isPage ? `/admin/pages/${post.id}/edit` : `/admin/posts/${post.id}/edit`;
+
+    return (
+        <article
+            className={cn('mx-auto w-full px-4 py-10 sm:px-6', site.theme === 'editorial' ? 'max-w-3xl' : 'max-w-2xl')}
+        >
+            {preview && (
+                <div className="mb-6 flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-300 bg-amber-50 px-4 py-2 text-sm text-amber-900">
+                    <span>
+                        Preview of a <strong>{post.status}</strong> {isPage ? 'page' : 'post'}. Only you can see this.
+                    </span>
+                    <Link href={editUrl} className="font-medium underline">
+                        Back to editor
+                    </Link>
+                </div>
+            )}
+
+            <header className="mb-8">
+                {!isPage && post.categories && post.categories.length > 0 && (
+                    <p className="mb-3 flex flex-wrap gap-2 text-xs font-medium tracking-wide text-accent uppercase">
+                        {post.categories.map((category) => (
+                            <Link key={category.id} href={`/category/${category.slug}`} className="hover:underline">
+                                {category.name}
+                            </Link>
+                        ))}
+                    </p>
+                )}
+                <h1 className="text-4xl leading-tight font-semibold tracking-tight">{post.title}</h1>
+                {!isPage && (
+                    <p className="mt-3 flex flex-wrap gap-x-3 text-sm text-site-muted">
+                        <time dateTime={isoDate(post.published_at ?? post.updated_at)}>
+                            {formatDate(post.published_at ?? post.updated_at)}
+                        </time>
+                        {site.show_author && post.author && (
+                            <span>
+                                by <span rel="author">{post.author.name}</span>
+                            </span>
+                        )}
+                    </p>
+                )}
+                {post.featured_media && (
+                    <figure className="mt-6">
+                        <img
+                            src={mediaUrl(post.featured_media)}
+                            alt={post.featured_media.alt ?? ''}
+                            width={post.featured_media.width ?? undefined}
+                            height={post.featured_media.height ?? undefined}
+                            className="w-full rounded-lg"
+                        />
+                        {post.featured_media.caption && (
+                            <figcaption className="mt-2 text-center text-sm text-site-muted">
+                                {post.featured_media.caption}
+                            </figcaption>
+                        )}
+                    </figure>
+                )}
+            </header>
+
+            <BlockRenderer blocks={post.blocks} />
+
+            {!isPage && post.tags && post.tags.length > 0 && (
+                <footer className="mt-10 flex flex-wrap items-center gap-2 border-t border-site-border pt-6 text-sm">
+                    <span className="text-site-muted">Tagged</span>
+                    {post.tags.map((tag) => (
+                        <Link
+                            key={tag.id}
+                            href={`/tag/${tag.slug}`}
+                            className="rounded-full border border-site-border px-3 py-1 hover:border-accent hover:text-accent"
+                        >
+                            {tag.name}
+                        </Link>
+                    ))}
+                </footer>
+            )}
+
+            {site.show_author && !isPage && post.author?.bio && (
+                <aside className="mt-8 rounded-lg border border-site-border bg-site-surface p-5">
+                    <p className="text-xs font-semibold tracking-wide text-site-muted uppercase">About the author</p>
+                    <p className="mt-1 font-semibold">{post.author.name}</p>
+                    <p className="mt-1 text-sm text-site-muted">{post.author.bio}</p>
+                </aside>
+            )}
+
+            {site.comments_enabled && (
+                <section
+                    id="comments"
+                    aria-labelledby="comments-heading"
+                    className="mt-12 border-t border-site-border pt-8"
+                >
+                    <h2 id="comments-heading" className="text-2xl font-semibold">
+                        {comments.length === 0
+                            ? 'Comments'
+                            : `${comments.length} ${comments.length === 1 ? 'comment' : 'comments'}`}
+                    </h2>
+
+                    {topLevel.length > 0 && (
+                        <ul className="mt-6 flex flex-col gap-4">
+                            {topLevel.map((comment) => (
+                                <CommentItem
+                                    key={comment.id}
+                                    comment={comment}
+                                    replies={repliesOf(comment)}
+                                    post={post}
+                                    canComment={can_comment && !preview}
+                                />
+                            ))}
+                        </ul>
+                    )}
+
+                    <div className="mt-8">
+                        {preview ? null : can_comment ? (
+                            <>
+                                <h3 className="mb-3 text-lg font-semibold">Leave a comment</h3>
+                                {site.comment_moderation && !auth.user && (
+                                    <p className="mb-3 text-sm text-site-muted">
+                                        Comments are held for review before they appear.
+                                    </p>
+                                )}
+                                <CommentForm post={post} parentId={null} />
+                            </>
+                        ) : comments_open ? (
+                            <p className="text-sm text-site-muted">
+                                <Link href="/login" className="text-accent underline">
+                                    Sign in
+                                </Link>{' '}
+                                to join the conversation.
+                            </p>
+                        ) : (
+                            <p className="text-sm text-site-muted">Comments are closed.</p>
+                        )}
+                    </div>
+                </section>
+            )}
+        </article>
+    );
+}
+
+PostPage.layout = (page: React.ReactNode) => <SiteLayout>{page}</SiteLayout>;

@@ -15,6 +15,9 @@ pub fn configure() -> ApplicationBuilder {
             ("BCRYPT_ROUNDS", "4"),
             ("BROADCAST_CONNECTION", "discard"),
             ("CACHE_STORE", "memory"),
+            // Tests run on a throwaway SQLite file, so they never need rights on the MariaDB server.
+            ("DB_CONNECTION", "sqlite"),
+            ("DATABASE_URL", "sqlite://storage/framework/testing.sqlite?mode=rwc"),
             ("FEATURE_STORE", "memory"),
             ("INERTIA_SSR", "false"),
             ("MAIL_MAILER", "log"),

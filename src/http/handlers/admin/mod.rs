@@ -1,0 +1,12 @@
+pub mod categories;
+pub mod comments;
+pub mod dashboard;
+pub mod media;
+pub mod menus;
+pub mod pages;
+pub mod posts;
+pub mod profile;
+pub mod settings;
+pub mod tags;
+pub mod theme;
+pub mod users;

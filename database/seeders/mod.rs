@@ -1,17 +1,22 @@
+mod content;
+
 use laravel::db::seeder;
 use laravel::model::create;
 
-use crate::models::User;
+pub use content::content;
 
+use crate::models::{Role, User};
+
+/// Seed the application's database with an administrator and sample content.
 #[seeder(default, without_events)]
 pub async fn database() -> laravel::Result<()> {
-    // User::factory().count(10).create().await?;
-
-    create!(User::factory() {
-        name: "Test User",
-        email: "test@example.com",
-    })
+    User::first_or_create(
+        User::email.eq("admin@example.com"),
+        create!(User::factory() { name: "Site Admin", email: "admin@example.com", role: Role::Administrator }),
+    )
     .await?;
+
+    content().await?;
 
     Ok(())
 }

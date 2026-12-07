@@ -1,0 +1,350 @@
+//! The block editor's document model. Content is stored as a JSON list of blocks, and every
+//! block is validated and sanitized here before it reaches the database or a visitor's browser.
+
+use std::collections::HashSet;
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+pub const MAX_BLOCKS: usize = 500;
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Block {
+    Paragraph {
+        id: String,
+        html: String,
+    },
+    Heading {
+        id: String,
+        level: u8,
+        text: String,
+    },
+    Image {
+        id: String,
+        #[serde(default)]
+        media_id: Option<u64>,
+        url: String,
+        #[serde(default)]
+        alt: String,
+        #[serde(default)]
+        caption: String,
+    },
+    Quote {
+        id: String,
+        text: String,
+        #[serde(default)]
+        cite: String,
+    },
+    List {
+        id: String,
+        #[serde(default)]
+        ordered: bool,
+        items: Vec<String>,
+    },
+    Code {
+        id: String,
+        #[serde(default)]
+        language: String,
+        code: String,
+    },
+    Embed {
+        id: String,
+        url: String,
+    },
+    Html {
+        id: String,
+        html: String,
+    },
+    Button {
+        id: String,
+        text: String,
+        url: String,
+    },
+    Separator {
+        id: String,
+    },
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum BlockError {
+    #[error("The content must be a list of blocks.")]
+    Malformed(#[from] serde_json::Error),
+    #[error("A post can hold at most {MAX_BLOCKS} blocks.")]
+    TooMany,
+}
+
+/// Parse untrusted block JSON, dropping markup and URLs that could run scripts.
+pub fn sanitize(blocks: Value) -> Result<Vec<Block>, BlockError> {
+    let blocks: Vec<Block> = serde_json::from_value(blocks)?;
+
+    if blocks.len() > MAX_BLOCKS {
+        return Err(BlockError::TooMany);
+    }
+
+    Ok(blocks.into_iter().map(sanitize_block).collect())
+}
+
+fn sanitize_block(block: Block) -> Block {
+    match block {
+        Block::Paragraph { id, html } => Block::Paragraph {
+            id,
+            html: clean_inline(&html),
+        },
+        Block::Heading { id, level, text } => Block::Heading {
+            id,
+            level: level.clamp(2, 4),
+            text,
+        },
+        Block::Image {
+            id,
+            media_id,
+            url,
+            alt,
+            caption,
+        } => Block::Image {
+            id,
+            media_id,
+            url: safe_url(&url),
+            alt,
+            caption: clean_inline(&caption),
+        },
+        Block::Quote { id, text, cite } => Block::Quote {
+            id,
+            text: clean_inline(&text),
+            cite,
+        },
+        Block::List { id, ordered, items } => Block::List {
+            id,
+            ordered,
+            items: items.iter().map(|item| clean_inline(item)).collect(),
+        },
+        Block::Code { id, language, code } => Block::Code {
+            id,
+            language: language
+                .chars()
+                .filter(|c| c.is_ascii_alphanumeric())
+                .take(20)
+                .collect(),
+            code,
+        },
+        Block::Embed { id, url } => Block::Embed {
+            id,
+            url: embed_url(&url).unwrap_or_default(),
+        },
+        Block::Html { id, html } => Block::Html {
+            id,
+            html: clean_rich(&html),
+        },
+        Block::Button { id, text, url } => Block::Button {
+            id,
+            text,
+            url: safe_url(&url),
+        },
+        Block::Separator { id } => Block::Separator { id },
+    }
+}
+
+/// Inline formatting only: bold, italics, links, code, and line breaks.
+pub fn clean_inline(html: &str) -> String {
+    let tags: HashSet<&str> = [
+        "a", "b", "strong", "i", "em", "u", "s", "code", "br", "mark", "sub", "sup",
+    ]
+    .into_iter()
+    .collect();
+
+    sanitizer(tags).clean(html).to_string()
+}
+
+/// Block-level markup for the raw HTML block, still without scripts, styles, or event handlers.
+pub fn clean_rich(html: &str) -> String {
+    let tags: HashSet<&str> = [
+        "a",
+        "b",
+        "strong",
+        "i",
+        "em",
+        "u",
+        "s",
+        "code",
+        "br",
+        "mark",
+        "sub",
+        "sup",
+        "p",
+        "h2",
+        "h3",
+        "h4",
+        "ul",
+        "ol",
+        "li",
+        "blockquote",
+        "pre",
+        "img",
+        "figure",
+        "figcaption",
+        "table",
+        "thead",
+        "tbody",
+        "tr",
+        "th",
+        "td",
+        "hr",
+        "span",
+        "div",
+    ]
+    .into_iter()
+    .collect();
+
+    sanitizer(tags).clean(html).to_string()
+}
+
+fn sanitizer<'a>(tags: HashSet<&'a str>) -> ammonia::Builder<'a> {
+    let mut builder = ammonia::Builder::new();
+    builder
+        .tags(tags)
+        .link_rel(Some("noopener noreferrer"))
+        .url_schemes(["http", "https", "mailto"].into_iter().collect())
+        .add_tag_attributes("a", &["href", "title"])
+        .add_tag_attributes("img", &["src", "alt", "width", "height"])
+        .add_tag_attributes("td", &["colspan", "rowspan"])
+        .add_tag_attributes("th", &["colspan", "rowspan"]);
+    builder
+}
+
+/// Accept absolute http(s) URLs and site-relative paths, and reject everything else (like `javascript:`).
+pub fn safe_url(url: &str) -> String {
+    let url = url.trim();
+    let lower = url.to_ascii_lowercase();
+
+    if lower.starts_with("http://") || lower.starts_with("https://") || lower.starts_with("mailto:") {
+        return url.to_owned();
+    }
+
+    if url.starts_with('/') && !url.starts_with("//") {
+        return url.to_owned();
+    }
+
+    String::new()
+}
+
+/// Turn a YouTube or Vimeo link into the URL of its player, the only hosts the embed block allows.
+pub fn embed_url(url: &str) -> Option<String> {
+    let url = url.trim();
+    let without_scheme = url.strip_prefix("https://").or_else(|| url.strip_prefix("http://"))?;
+    let (host, rest) = without_scheme.split_once('/').unwrap_or((without_scheme, ""));
+    let host = host.strip_prefix("www.").unwrap_or(host);
+
+    let id = |segment: &str| -> Option<String> {
+        let id: String = segment
+            .chars()
+            .take_while(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))
+            .collect();
+        (!id.is_empty()).then_some(id)
+    };
+
+    match host {
+        "youtube.com" | "m.youtube.com" | "youtube-nocookie.com" => {
+            if let Some(embedded) = rest.strip_prefix("embed/") {
+                return Some(format!("https://www.youtube-nocookie.com/embed/{}", id(embedded)?));
+            }
+
+            let query = rest.split_once('?').map(|(_, query)| query)?;
+            let video = query.split('&').find_map(|pair| pair.strip_prefix("v="))?;
+
+            Some(format!("https://www.youtube-nocookie.com/embed/{}", id(video)?))
+        }
+        "youtu.be" => Some(format!("https://www.youtube-nocookie.com/embed/{}", id(rest)?)),
+        "vimeo.com" => Some(format!("https://player.vimeo.com/video/{}", id(rest)?)),
+        "player.vimeo.com" => {
+            let video = rest.strip_prefix("video/")?;
+            Some(format!("https://player.vimeo.com/video/{}", id(video)?))
+        }
+        _ => None,
+    }
+}
+
+/// The plain text of the blocks, for excerpts and search.
+pub fn plain_text(blocks: &[Block]) -> String {
+    let mut text = String::new();
+
+    for block in blocks {
+        let piece = match block {
+            Block::Paragraph { html, .. } | Block::Html { html, .. } => strip_tags(html),
+            Block::Heading { text, .. } | Block::Quote { text, .. } | Block::Button { text, .. } => text.clone(),
+            Block::List { items, .. } => items.iter().map(|item| strip_tags(item)).collect::<Vec<_>>().join(" "),
+            Block::Image { caption, .. } => strip_tags(caption),
+            Block::Code { code, .. } => code.clone(),
+            Block::Embed { .. } | Block::Separator { .. } => continue,
+        };
+
+        if !piece.trim().is_empty() {
+            if !text.is_empty() {
+                text.push(' ');
+            }
+            text.push_str(piece.trim());
+        }
+    }
+
+    text
+}
+
+fn strip_tags(html: &str) -> String {
+    let mut out = String::with_capacity(html.len());
+    let mut in_tag = false;
+
+    for c in html.chars() {
+        match c {
+            '<' => in_tag = true,
+            '>' => in_tag = false,
+            c if !in_tag => out.push(c),
+            _ => {}
+        }
+    }
+
+    out.replace("&amp;", "&")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&nbsp;", " ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scripts_are_stripped_from_paragraphs() {
+        let cleaned =
+            clean_inline(r#"<p onclick="x()">Hi <script>alert(1)</script><a href="javascript:evil()">x</a></p>"#);
+
+        assert!(!cleaned.contains("script"));
+        assert!(!cleaned.contains("javascript"));
+        assert!(!cleaned.contains("onclick"));
+        assert!(cleaned.contains("Hi"));
+    }
+
+    #[test]
+    fn only_video_hosts_can_be_embedded() {
+        assert_eq!(
+            embed_url("https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=1").as_deref(),
+            Some("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ")
+        );
+        assert_eq!(
+            embed_url("https://youtu.be/abc_123").as_deref(),
+            Some("https://www.youtube-nocookie.com/embed/abc_123")
+        );
+        assert_eq!(
+            embed_url("https://vimeo.com/12345").as_deref(),
+            Some("https://player.vimeo.com/video/12345")
+        );
+        assert_eq!(embed_url("https://evil.example/embed"), None);
+    }
+
+    #[test]
+    fn unsafe_urls_are_dropped() {
+        assert_eq!(safe_url("javascript:alert(1)"), "");
+        assert_eq!(safe_url("//evil.example"), "");
+        assert_eq!(safe_url("/about"), "/about");
+        assert_eq!(safe_url("https://example.com/x"), "https://example.com/x");
+    }
+}

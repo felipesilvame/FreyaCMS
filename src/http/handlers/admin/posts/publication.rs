@@ -1,0 +1,41 @@
+use laravel::inertia;
+use laravel::model::update;
+use laravel::prelude::*;
+use laravel::time::Timestamp;
+
+use crate::models::{Post, PostPolicy, PostStatus, User};
+
+/// Publish right away, whatever the post's current status.
+pub async fn store(Authenticated(user): Authenticated<User>, mut post: Post) -> laravel::Result<Redirect> {
+    user.authorize(PostPolicy::publish, &post).await?;
+
+    let published_at = post
+        .published_at
+        .filter(|at| at.is_past())
+        .unwrap_or_else(|| laravel::now().timestamp());
+
+    update!(post {
+        status: PostStatus::Published,
+        published_at
+    })
+    .await?;
+
+    inertia::flash("toast", "Published.")?;
+
+    Ok(Redirect::back())
+}
+
+/// Take the post offline again by turning it back into a draft.
+pub async fn destroy(Authenticated(user): Authenticated<User>, mut post: Post) -> laravel::Result<Redirect> {
+    user.authorize(PostPolicy::publish, &post).await?;
+
+    update!(post {
+        status: PostStatus::Draft,
+        published_at: None::<Timestamp>
+    })
+    .await?;
+
+    inertia::flash("toast", "Reverted to draft.")?;
+
+    Ok(Redirect::back())
+}
