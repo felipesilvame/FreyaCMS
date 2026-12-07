@@ -60,10 +60,35 @@ pub enum Block {
         id: String,
         text: String,
         url: String,
+        #[serde(default)]
+        align: ButtonAlign,
+        #[serde(default)]
+        variant: ButtonVariant,
+        #[serde(default)]
+        full_width: bool,
     },
     Separator {
         id: String,
     },
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ButtonAlign {
+    #[default]
+    Left,
+    Center,
+    Right,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ButtonVariant {
+    #[default]
+    Primary,
+    Secondary,
+    Outline,
+    Ghost,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -89,7 +114,7 @@ fn sanitize_block(block: Block) -> Block {
     match block {
         Block::Paragraph { id, html } => Block::Paragraph {
             id,
-            html: clean_inline(&html),
+            html: clean_formatted(&html),
         },
         Block::Heading { id, level, text } => Block::Heading {
             id,
@@ -136,10 +161,20 @@ fn sanitize_block(block: Block) -> Block {
             id,
             html: clean_rich(&html),
         },
-        Block::Button { id, text, url } => Block::Button {
+        Block::Button {
+            id,
+            text,
+            url,
+            align,
+            variant,
+            full_width,
+        } => Block::Button {
             id,
             text,
             url: safe_url(&url),
+            align,
+            variant,
+            full_width,
         },
         Block::Separator { id } => Block::Separator { id },
     }
@@ -154,6 +189,45 @@ pub fn clean_inline(html: &str) -> String {
     .collect();
 
     sanitizer(tags).clean(html).to_string()
+}
+
+/// What the paragraph block's toolbar produces: inline formatting plus headings, lists, and quotes. Colors and
+/// sizes arrive as inline styles, so only those two properties survive.
+pub fn clean_formatted(html: &str) -> String {
+    let tags: HashSet<&str> = [
+        "a",
+        "b",
+        "strong",
+        "i",
+        "em",
+        "u",
+        "s",
+        "strike",
+        "code",
+        "br",
+        "mark",
+        "sub",
+        "sup",
+        "p",
+        "h2",
+        "h3",
+        "h4",
+        "ul",
+        "ol",
+        "li",
+        "blockquote",
+        "span",
+        "font",
+    ]
+    .into_iter()
+    .collect();
+
+    sanitizer(tags)
+        .add_tag_attributes("span", &["style"])
+        .add_tag_attributes("font", &["color", "size"])
+        .filter_style_properties(["color", "font-size"].into_iter().collect())
+        .clean(html)
+        .to_string()
 }
 
 /// Block-level markup for the raw HTML block, still without scripts, styles, or event handlers.
@@ -270,7 +344,9 @@ pub fn plain_text(blocks: &[Block]) -> String {
 
     for block in blocks {
         let piece = match block {
-            Block::Paragraph { html, .. } | Block::Html { html, .. } => strip_tags(html),
+            Block::Paragraph { html, .. } | Block::Html { html, .. } => {
+                strip_tags(html).split_whitespace().collect::<Vec<_>>().join(" ")
+            }
             Block::Heading { text, .. } | Block::Quote { text, .. } | Block::Button { text, .. } => text.clone(),
             Block::List { items, .. } => items.iter().map(|item| strip_tags(item)).collect::<Vec<_>>().join(" "),
             Block::Image { caption, .. } => strip_tags(caption),
@@ -290,15 +366,23 @@ pub fn plain_text(blocks: &[Block]) -> String {
 }
 
 fn strip_tags(html: &str) -> String {
+    const BREAKING: [&str; 9] = ["p", "br", "li", "h2", "h3", "h4", "blockquote", "ul", "ol"];
+
     let mut out = String::with_capacity(html.len());
-    let mut in_tag = false;
+    let mut tag: Option<String> = None;
 
     for c in html.chars() {
-        match c {
-            '<' => in_tag = true,
-            '>' => in_tag = false,
-            c if !in_tag => out.push(c),
-            _ => {}
+        match (&mut tag, c) {
+            (None, '<') => tag = Some(String::new()),
+            (Some(name), '>') => {
+                let name = name.trim_start_matches('/').split_whitespace().next().unwrap_or("");
+                if BREAKING.contains(&name.trim_end_matches('/').to_ascii_lowercase().as_str()) {
+                    out.push(' ');
+                }
+                tag = None;
+            }
+            (Some(name), c) => name.push(c),
+            (None, c) => out.push(c),
         }
     }
 
@@ -321,6 +405,33 @@ mod tests {
         assert!(!cleaned.contains("javascript"));
         assert!(!cleaned.contains("onclick"));
         assert!(cleaned.contains("Hi"));
+    }
+
+    #[test]
+    fn paragraphs_keep_block_formatting_and_safe_styles() {
+        let cleaned = clean_formatted(
+            r#"<h2>Title</h2><ul><li><u>one</u></li></ul><blockquote>q</blockquote><span style="color: red; position: fixed; font-size: x-large">hot</span><img src=x onerror=alert(1)>"#,
+        );
+
+        assert!(cleaned.contains("<h2>Title</h2>"));
+        assert!(cleaned.contains("<ul><li><u>one</u></li></ul>"));
+        assert!(cleaned.contains("<blockquote>q</blockquote>"));
+        assert!(
+            cleaned.contains(r#"<span style="color:red;font-size:x-large">hot</span>"#),
+            "{cleaned}"
+        );
+        assert!(!cleaned.contains("img"));
+        assert!(!cleaned.contains("position"));
+    }
+
+    #[test]
+    fn plain_text_separates_paragraphs_but_not_inline_tags() {
+        let blocks = vec![Block::Paragraph {
+            id: "b1".into(),
+            html: "<p>One</p><p>Two <b>wor</b>ds</p><ul><li>a</li><li>b</li></ul>".into(),
+        }];
+
+        assert_eq!(plain_text(&blocks), "One Two words a b");
     }
 
     #[test]

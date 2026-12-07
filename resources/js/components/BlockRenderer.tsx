@@ -1,4 +1,12 @@
-import type { Block } from '@/types';
+import { cn } from '@/lib/utils';
+import type { Block, ButtonVariant } from '@/types';
+
+const buttonVariants: Record<ButtonVariant, string> = {
+    primary: 'border-transparent bg-accent text-white',
+    secondary: 'border-transparent bg-slate-800 text-white',
+    outline: 'border-accent bg-transparent text-accent',
+    ghost: 'border-transparent bg-transparent text-accent hover:bg-slate-100',
+};
 
 function Heading({ level, children }: { level: number; children: string }) {
     switch (Math.min(Math.max(level, 2), 4)) {
@@ -11,6 +19,8 @@ function Heading({ level, children }: { level: number; children: string }) {
     }
 }
 
+const hasBlockMarkup = /<(p|h[2-4]|ul|ol|blockquote)[\s>]/i;
+
 /** Renders sanitized blocks as semantic HTML. The server strips unsafe markup before it is ever stored. */
 export default function BlockRenderer({ blocks }: { blocks: Block[] }) {
     return (
@@ -18,7 +28,16 @@ export default function BlockRenderer({ blocks }: { blocks: Block[] }) {
             {blocks.map((block) => {
                 switch (block.type) {
                     case 'paragraph':
-                        return <p key={block.id} dangerouslySetInnerHTML={{ __html: block.html }} />;
+                        // A <p> cannot contain lists, headings, or quotes, so formatted text gets a <div> instead.
+                        return hasBlockMarkup.test(block.html) ? (
+                            <div
+                                key={block.id}
+                                className="rich-text"
+                                dangerouslySetInnerHTML={{ __html: block.html }}
+                            />
+                        ) : (
+                            <p key={block.id} dangerouslySetInnerHTML={{ __html: block.html }} />
+                        );
                     case 'heading':
                         return (
                             <Heading key={block.id} level={block.level}>
@@ -75,15 +94,26 @@ export default function BlockRenderer({ blocks }: { blocks: Block[] }) {
                         return <div key={block.id} dangerouslySetInnerHTML={{ __html: block.html }} />;
                     case 'button':
                         return (
-                            <p key={block.id}>
+                            <div
+                                key={block.id}
+                                className={cn(
+                                    'my-4 flex',
+                                    block.align === 'center' && 'justify-center',
+                                    block.align === 'right' && 'justify-end',
+                                )}
+                            >
                                 <a
                                     href={block.url}
-                                    className="inline-flex items-center rounded-md bg-accent px-5 py-2.5 font-medium text-white no-underline hover:opacity-90"
+                                    className={cn(
+                                        'inline-flex items-center justify-center rounded-md border px-5 py-2.5 font-medium no-underline hover:opacity-90',
+                                        buttonVariants[block.variant ?? 'primary'],
+                                        block.full_width && 'w-full',
+                                    )}
                                     style={{ textDecoration: 'none' }}
                                 >
                                     {block.text}
                                 </a>
-                            </p>
+                            </div>
                         );
                     case 'separator':
                         return <hr key={block.id} />;

@@ -18,6 +18,9 @@ export interface User {
     posts_count?: number;
 }
 
+export type ButtonAlign = 'left' | 'center' | 'right';
+export type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'ghost';
+
 export type Block =
     | { type: 'paragraph'; id: string; html: string }
     | { type: 'heading'; id: string; level: number; text: string }
@@ -27,7 +30,15 @@ export type Block =
     | { type: 'code'; id: string; language: string; code: string }
     | { type: 'embed'; id: string; url: string }
     | { type: 'html'; id: string; html: string }
-    | { type: 'button'; id: string; text: string; url: string }
+    | {
+          type: 'button';
+          id: string;
+          text: string;
+          url: string;
+          align?: ButtonAlign;
+          variant?: ButtonVariant;
+          full_width?: boolean;
+      }
     | { type: 'separator'; id: string };
 
 export type BlockType = Block['type'];

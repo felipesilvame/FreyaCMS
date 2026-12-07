@@ -85,10 +85,13 @@
     font-weight: 600;
 }
 
-.prose-blocks a {
-    color: var(--accent);
-    text-decoration: underline;
-    text-underline-offset: 3px;
+/* Base layer so utility classes on link-styled buttons (e.g. text-white) still win. */
+@layer base {
+    .prose-blocks a {
+        color: var(--accent);
+        text-decoration: underline;
+        text-underline-offset: 3px;
+    }
 }
 
 .prose-blocks ul {
@@ -172,6 +175,14 @@
     font-size: 0.9em;
 }
 
+.prose-blocks .rich-text > * + * {
+    margin-top: 1em;
+}
+
+.prose-blocks .rich-text > :first-child {
+    margin-top: 0;
+}
+
 /* The editor's inline text fields keep rich formatting readable while typing. */
 .rich-input b,
 .rich-input strong {
@@ -181,4 +192,41 @@
 .rich-input a {
     color: #2563eb;
     text-decoration: underline;
+}
+
+.rich-input > * + * {
+    margin-top: 0.5em;
+}
+
+.rich-input h2 {
+    font-size: 1.5em;
+    font-weight: 600;
+    line-height: 1.25;
+}
+
+.rich-input h3 {
+    font-size: 1.25em;
+    font-weight: 600;
+}
+
+.rich-input h4 {
+    font-size: 1.1em;
+    font-weight: 600;
+}
+
+.rich-input ul {
+    list-style: disc;
+    padding-left: 1.5em;
+}
+
+.rich-input ol {
+    list-style: decimal;
+    padding-left: 1.5em;
+}
+
+.rich-input blockquote {
+    border-left: 3px solid #cbd5e1;
+    padding-left: 1em;
+    font-style: italic;
+    color: #475569;
 }

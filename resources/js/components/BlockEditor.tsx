@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { MediaPicker } from '@/components/MediaLibrary';
 import { Button, Field, Input, Select, Textarea, inputClass } from '@/components/ui';
 import { cn, mediaUrl, newId } from '@/lib/utils';
-import type { Block, BlockType, Media } from '@/types';
+import type { Block, BlockType, ButtonAlign, ButtonVariant, Media } from '@/types';
 
 const blockTypes: { type: BlockType; label: string; hint: string }[] = [
-    { type: 'paragraph', label: 'Paragraph', hint: 'Rich text' },
+    { type: 'paragraph', label: 'Paragraph', hint: 'Rich text, lists, quotes' },
     { type: 'heading', label: 'Heading', hint: 'Section title' },
     { type: 'image', label: 'Image', hint: 'From the media library' },
     { type: 'list', label: 'List', hint: 'Bulleted or numbered' },
@@ -38,15 +38,106 @@ export function blankBlock(type: BlockType): Block {
         case 'html':
             return { type, id, html: '' };
         case 'button':
-            return { type, id, text: 'Learn more', url: '' };
+            return { type, id, text: 'Learn more', url: '', align: 'left', variant: 'primary', full_width: false };
         case 'separator':
             return { type, id };
     }
 }
 
+const blockFormats = [
+    { value: 'p', label: 'Paragraph' },
+    { value: 'h2', label: 'Heading 2' },
+    { value: 'h3', label: 'Heading 3' },
+    { value: 'h4', label: 'Heading 4' },
+];
+
+// execCommand('fontSize') only knows the seven legacy HTML sizes.
+const fontSizes = [
+    { value: '2', label: 'Small' },
+    { value: '3', label: 'Normal' },
+    { value: '4', label: 'Large' },
+    { value: '5', label: 'X-Large' },
+    { value: '6', label: 'XX-Large' },
+];
+
+type Formats = {
+    bold: boolean;
+    italic: boolean;
+    underline: boolean;
+    strikeThrough: boolean;
+    insertUnorderedList: boolean;
+    insertOrderedList: boolean;
+    block: string;
+    fontSize: string;
+};
+
+const noFormats: Formats = {
+    bold: false,
+    italic: false,
+    underline: false,
+    strikeThrough: false,
+    insertUnorderedList: false,
+    insertOrderedList: false,
+    block: 'p',
+    fontSize: '3',
+};
+
+function readFormats(): Formats {
+    return {
+        bold: document.queryCommandState('bold'),
+        italic: document.queryCommandState('italic'),
+        underline: document.queryCommandState('underline'),
+        strikeThrough: document.queryCommandState('strikeThrough'),
+        insertUnorderedList: document.queryCommandState('insertUnorderedList'),
+        insertOrderedList: document.queryCommandState('insertOrderedList'),
+        block: String(document.queryCommandValue('formatBlock') || 'p').toLowerCase(),
+        fontSize: String(document.queryCommandValue('fontSize') || '3'),
+    };
+}
+
+function ToolButton({
+    label,
+    active = false,
+    onClick,
+    className,
+    children,
+}: {
+    label: string;
+    active?: boolean;
+    onClick: () => void;
+    className?: string;
+    children: ReactNode;
+}) {
+    return (
+        <button
+            type="button"
+            title={label}
+            aria-label={label}
+            aria-pressed={active}
+            // Keep focus (and the selection) in the editable area.
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={onClick}
+            className={cn(
+                'min-w-7 rounded border px-2 py-0.5',
+                active ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 hover:bg-slate-100',
+                className,
+            )}
+        >
+            {children}
+        </button>
+    );
+}
+
+const toolbarSelect = 'rounded border border-slate-200 bg-white px-1 py-0.5 text-xs hover:bg-slate-50';
+
+function ToolbarDivider() {
+    return <span aria-hidden className="mx-0.5 w-px self-stretch bg-slate-200" />;
+}
+
 /**
- * A contentEditable field for inline formatting. It is uncontrolled on purpose: pushing React state back
- * into the element on every keystroke would reset the caret.
+ * A contentEditable field for rich text. It is uncontrolled on purpose: pushing React state back into the element
+ * on every keystroke would reset the caret. Selects and the color picker take focus away, so the last selection
+ * inside the field is remembered and restored before each command runs.
  */
 function RichText({
     html,
@@ -60,6 +151,9 @@ function RichText({
     className?: string;
 }) {
     const ref = useRef<HTMLDivElement>(null);
+    const selection = useRef<Range | null>(null);
+    const [formats, setFormats] = useState<Formats>(noFormats);
+    const [color, setColor] = useState('#dc2626');
 
     useEffect(() => {
         if (ref.current && ref.current.innerHTML !== html) {
@@ -67,10 +161,40 @@ function RichText({
         }
     }, [html]);
 
-    const exec = (command: string, value?: string) => {
-        ref.current?.focus();
+    useEffect(() => {
+        const remember = () => {
+            const current = document.getSelection();
+            if (!ref.current || !current || current.rangeCount === 0) return;
+
+            const range = current.getRangeAt(0);
+            if (!ref.current.contains(range.commonAncestorContainer)) return;
+
+            selection.current = range.cloneRange();
+            setFormats(readFormats());
+        };
+
+        document.addEventListener('selectionchange', remember);
+        return () => document.removeEventListener('selectionchange', remember);
+    }, []);
+
+    const exec = (command: string, value?: string, { css = false } = {}) => {
+        const element = ref.current;
+        if (!element) return;
+
+        element.focus();
+        const current = document.getSelection();
+        if (selection.current && current) {
+            current.removeAllRanges();
+            current.addRange(selection.current);
+        }
+
+        // Colors and sizes become <span style> instead of legacy <font> tags; everything else stays semantic.
+        document.execCommand('styleWithCSS', false, String(css));
         document.execCommand(command, false, value);
-        onChange(ref.current?.innerHTML ?? '');
+        if (css) document.execCommand('styleWithCSS', false, 'false');
+
+        onChange(element.innerHTML);
+        setFormats(readFormats());
     };
 
     const link = () => {
@@ -78,41 +202,113 @@ function RichText({
         if (url) exec('createLink', url);
     };
 
+    const isQuote = formats.block === 'blockquote';
+
     return (
         <div>
-            <div className="mb-1 flex gap-1 text-xs">
-                <button
-                    type="button"
-                    className="rounded border border-slate-200 px-2 py-0.5 font-bold hover:bg-slate-100"
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => exec('bold')}
+            <div className="mb-1 flex flex-wrap items-center gap-1 text-xs" role="toolbar" aria-label="Formatting">
+                <select
+                    aria-label="Text style"
+                    className={toolbarSelect}
+                    value={blockFormats.some((f) => f.value === formats.block) ? formats.block : 'p'}
+                    onChange={(e) => exec('formatBlock', e.target.value)}
                 >
+                    {blockFormats.map((format) => (
+                        <option key={format.value} value={format.value}>
+                            {format.label}
+                        </option>
+                    ))}
+                </select>
+                <select
+                    aria-label="Font size"
+                    className={toolbarSelect}
+                    value={fontSizes.some((s) => s.value === formats.fontSize) ? formats.fontSize : '3'}
+                    onChange={(e) => exec('fontSize', e.target.value, { css: true })}
+                >
+                    {fontSizes.map((size) => (
+                        <option key={size.value} value={size.value}>
+                            {size.label}
+                        </option>
+                    ))}
+                </select>
+
+                <ToolbarDivider />
+
+                <ToolButton label="Bold" active={formats.bold} onClick={() => exec('bold')} className="font-bold">
                     B
-                </button>
-                <button
-                    type="button"
-                    className="rounded border border-slate-200 px-2 py-0.5 italic hover:bg-slate-100"
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => exec('italic')}
-                >
+                </ToolButton>
+                <ToolButton label="Italic" active={formats.italic} onClick={() => exec('italic')} className="italic">
                     I
-                </button>
-                <button
-                    type="button"
-                    className="rounded border border-slate-200 px-2 py-0.5 hover:bg-slate-100"
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={link}
+                </ToolButton>
+                <ToolButton
+                    label="Underline"
+                    active={formats.underline}
+                    onClick={() => exec('underline')}
+                    className="underline"
                 >
+                    U
+                </ToolButton>
+                <ToolButton
+                    label="Strikethrough"
+                    active={formats.strikeThrough}
+                    onClick={() => exec('strikeThrough')}
+                    className="line-through"
+                >
+                    S
+                </ToolButton>
+                <span className="flex items-center gap-0.5">
+                    <ToolButton label="Apply font color" onClick={() => exec('foreColor', color, { css: true })}>
+                        <span className="border-b-[3px] px-0.5 font-semibold" style={{ borderColor: color }}>
+                            A
+                        </span>
+                    </ToolButton>
+                    <input
+                        type="color"
+                        aria-label="Pick font color"
+                        value={color}
+                        onChange={(e) => {
+                            setColor(e.target.value);
+                            exec('foreColor', e.target.value, { css: true });
+                        }}
+                        className="h-6 w-6 cursor-pointer rounded border border-slate-200 bg-white p-0.5"
+                    />
+                </span>
+
+                <ToolbarDivider />
+
+                <ToolButton
+                    label="Bulleted list"
+                    active={formats.insertUnorderedList}
+                    onClick={() => exec('insertUnorderedList')}
+                >
+                    • List
+                </ToolButton>
+                <ToolButton
+                    label="Numbered list"
+                    active={formats.insertOrderedList}
+                    onClick={() => exec('insertOrderedList')}
+                >
+                    1. List
+                </ToolButton>
+                <ToolButton
+                    label="Quote"
+                    active={isQuote}
+                    onClick={() => exec('formatBlock', isQuote ? 'p' : 'blockquote')}
+                >
+                    “ Quote
+                </ToolButton>
+
+                <ToolbarDivider />
+
+                <ToolButton label="Link" onClick={link}>
                     Link
-                </button>
-                <button
-                    type="button"
-                    className="rounded border border-slate-200 px-2 py-0.5 hover:bg-slate-100"
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => exec('unlink')}
-                >
+                </ToolButton>
+                <ToolButton label="Unlink" onClick={() => exec('unlink')}>
                     Unlink
-                </button>
+                </ToolButton>
+                <ToolButton label="Clear formatting" onClick={() => exec('removeFormat')}>
+                    Clear
+                </ToolButton>
             </div>
             <div
                 ref={ref}
@@ -121,6 +317,8 @@ function RichText({
                 role="textbox"
                 aria-multiline="true"
                 data-placeholder={placeholder}
+                // Enter starts a new <p> rather than the browser's default <div>, which the server would strip.
+                onFocus={() => document.execCommand('defaultParagraphSeparator', false, 'p')}
                 onInput={(event) => onChange(event.currentTarget.innerHTML)}
                 onBlur={(event) => onChange(event.currentTarget.innerHTML)}
                 className={cn(inputClass, 'rich-input min-h-20 whitespace-pre-wrap', className)}
@@ -304,17 +502,50 @@ function BlockFields({
             );
         case 'button':
             return (
-                <div className="grid gap-2 sm:grid-cols-2">
-                    <Input
-                        value={block.text}
-                        onChange={(e) => onChange({ ...block, text: e.target.value })}
-                        placeholder="Button label"
-                    />
-                    <Input
-                        value={block.url}
-                        onChange={(e) => onChange({ ...block, url: e.target.value })}
-                        placeholder="https://… or /page"
-                    />
+                <div className="flex flex-col gap-3">
+                    <div className="grid gap-2 sm:grid-cols-2">
+                        <Input
+                            value={block.text}
+                            onChange={(e) => onChange({ ...block, text: e.target.value })}
+                            placeholder="Button label"
+                        />
+                        <Input
+                            value={block.url}
+                            onChange={(e) => onChange({ ...block, url: e.target.value })}
+                            placeholder="https://… or /page"
+                        />
+                    </div>
+                    <div className="grid gap-2 sm:grid-cols-3 sm:items-end">
+                        <Field label="Position">
+                            <Select
+                                value={block.align ?? 'left'}
+                                onChange={(e) => onChange({ ...block, align: e.target.value as ButtonAlign })}
+                            >
+                                <option value="left">Left</option>
+                                <option value="center">Center</option>
+                                <option value="right">Right</option>
+                            </Select>
+                        </Field>
+                        <Field label="Variant">
+                            <Select
+                                value={block.variant ?? 'primary'}
+                                onChange={(e) => onChange({ ...block, variant: e.target.value as ButtonVariant })}
+                            >
+                                <option value="primary">Primary</option>
+                                <option value="secondary">Secondary</option>
+                                <option value="outline">Outline</option>
+                                <option value="ghost">Ghost</option>
+                            </Select>
+                        </Field>
+                        <label className="flex items-center gap-2 pb-2 text-sm">
+                            <input
+                                type="checkbox"
+                                checked={block.full_width ?? false}
+                                onChange={(e) => onChange({ ...block, full_width: e.target.checked })}
+                            />
+                            Full width
+                        </label>
+                    </div>
                 </div>
             );
         case 'separator':
