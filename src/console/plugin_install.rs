@@ -22,7 +22,7 @@ async fn install_plugin(
     enable: bool,
     console: &mut Console,
 ) -> laravel::Result<u8> {
-    let (mut plugin, updating) = match install_from(&source, tag.as_deref()).await {
+    let (mut plugin, updating, was_enabled) = match install_from(&source, tag.as_deref()).await {
         Ok(installed) => installed,
         // A refused package is the operator's to fix, not an application error worth reporting.
         Err(error) if error.downcast_ref::<InvalidInput>().is_some() => {
@@ -49,6 +49,8 @@ async fn install_plugin(
         console.success(format!("{} is turned on.", plugin.name));
     } else if plugin.needs_approval() && updating {
         console.warn("It asks for new permissions, so it is turned off. Pass --enable to approve them.");
+    } else if was_enabled && !plugin.enabled {
+        console.warn("It could not prepare its data, so it is turned off. Pass --enable to try again.");
     } else if !plugin.enabled {
         console.info("It is turned off. Pass --enable, or review its permissions under Plugins in the admin.");
     }
@@ -56,15 +58,21 @@ async fn install_plugin(
     Ok(0)
 }
 
-/// Returns the plugin and whether it replaced a version that was already installed.
-async fn install_from(source: &str, tag: Option<&str>) -> laravel::Result<(Plugin, bool)> {
+/// Returns the plugin, whether it replaced a version that was already installed, and whether that
+/// version was turned on.
+async fn install_from(source: &str, tag: Option<&str>) -> laravel::Result<(Plugin, bool, bool)> {
     let (package, origin, repository) = fetch(source, tag).await?;
-    let updating = Plugin::query()
+    let installed = Plugin::query()
         .filter(Plugin::slug.eq(&package.manifest.slug))
-        .exists()
+        .first()
         .await?;
+    let was_enabled = installed.as_ref().is_some_and(|plugin| plugin.enabled);
 
-    Ok((install::install(package, origin, repository).await?, updating))
+    Ok((
+        install::install(package, origin, repository).await?,
+        installed.is_some(),
+        was_enabled,
+    ))
 }
 
 async fn fetch(source: &str, tag: Option<&str>) -> laravel::Result<(Package, PluginSource, Option<String>)> {

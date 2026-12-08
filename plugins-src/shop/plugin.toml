@@ -1,0 +1,1199 @@
+slug = "shop"
+name = "Shop"
+version = "1.1.0"
+author = "FreyaCMS"
+description = "A complete shop: catalog with categories and tags, stock in several warehouses, cart, checkout, coupons, shipping, taxes, orders, refunds and reports."
+api = 2
+mount = "shop"
+emits = [
+    "order.created",
+    "order.paid",
+    "order.status_changed",
+    "order.shipped",
+    "order.delivered",
+    "order.canceled",
+    "order.refunded",
+    "product.saved",
+    "catalog.imported",
+    "stock.low",
+    "cart.abandoned",
+]
+
+[permissions]
+database = true
+mail = true
+
+[hooks]
+schedule = ["hourly", "daily"]
+sitemap = true
+upgrade = true
+
+# Who may do what in the shop's admin screens. Administrators hold every capability.
+
+[[capabilities]]
+name = "view_reports"
+label = "See sales reports"
+
+[[capabilities]]
+name = "manage_orders"
+label = "Manage orders, payments and refunds"
+
+[[capabilities]]
+name = "manage_catalog"
+label = "Manage products, categories and stock"
+roles = ["editor"]
+
+[[capabilities]]
+name = "manage_shop"
+label = "Manage coupons, shipping, taxes and locations"
+
+[[roles]]
+name = "shop_manager"
+label = "Shop manager"
+capabilities = ["view_reports", "manage_orders", "manage_catalog", "manage_shop"]
+
+[[roles]]
+name = "order_manager"
+label = "Order manager"
+capabilities = ["view_reports", "manage_orders"]
+
+[[roles]]
+name = "catalog_editor"
+label = "Catalog editor"
+capabilities = ["manage_catalog"]
+
+[[admin_menu]]
+label = "Dashboard"
+path = "/"
+capability = "view_reports"
+
+[[admin_menu]]
+label = "Orders"
+path = "/orders"
+capability = "manage_orders"
+
+[[admin_menu]]
+label = "Products"
+path = "/products"
+capability = "manage_catalog"
+
+[[admin_menu]]
+label = "Coupons"
+path = "/coupons"
+capability = "manage_shop"
+
+[[admin_menu]]
+label = "Shipping and taxes"
+path = "/shipping"
+capability = "manage_shop"
+
+# Blocks. They are rendered for every visitor, so prices and stock are always current.
+
+[[blocks]]
+type = "product"
+label = "Product"
+hint = "A product with its pictures, price and buy button"
+dynamic = true
+fields = [{ name = "product", kind = "reference", label = "Product", table = "products", display = "name" }]
+
+[[blocks]]
+type = "buy_button"
+label = "Buy button"
+hint = "A product's price and an add to cart button"
+dynamic = true
+fields = [
+    { name = "product", kind = "reference", label = "Product", table = "products", display = "name" },
+    { name = "label", kind = "text", label = "Button text", default = "Add to cart" },
+]
+
+[[blocks]]
+type = "product_grid"
+label = "Product grid"
+hint = "A row of products from the catalog"
+dynamic = true
+fields = [
+    { name = "title", kind = "text", label = "Title" },
+    { name = "category", kind = "reference", label = "Only from this category", table = "categories", display = "name" },
+    { name = "count", kind = "number", label = "How many", default = 4 },
+    { name = "featured_only", kind = "toggle", label = "Only featured products" },
+]
+
+# Settings
+
+[[settings]]
+name = "store_name"
+kind = "text"
+label = "Shop name"
+help = "Used in emails, invoices and product feeds."
+
+[[settings]]
+name = "catalog_title"
+kind = "text"
+label = "Catalog title"
+help = "The heading of the shop's front page."
+default = "Shop"
+
+[[settings]]
+name = "currency"
+kind = "text"
+label = "Currency code"
+help = "Three letters, like USD, EUR or MXN."
+default = "USD"
+
+[[settings]]
+name = "currency_symbol"
+kind = "text"
+label = "Currency symbol"
+default = "$"
+
+[[settings]]
+name = "utc_offset_hours"
+kind = "number"
+label = "Hours from UTC"
+help = "The shop's clock, for reports and printed dates: -6 for Mexico City, 1 for Madrid."
+default = 0
+
+[[settings]]
+name = "store_country"
+kind = "text"
+label = "Shop country"
+help = "Two letters, like US. Used for taxes and as the default at checkout."
+default = "US"
+
+[[settings]]
+name = "store_region"
+kind = "text"
+label = "Shop state or province"
+
+[[settings]]
+name = "allowed_countries"
+kind = "textarea"
+label = "Countries you sell to"
+help = "Two-letter codes separated by commas. Leave empty to sell everywhere."
+
+[[settings]]
+name = "order_email"
+kind = "text"
+label = "Send new orders and stock alerts to"
+help = "An email address of the shop."
+
+[[settings]]
+name = "products_per_page"
+kind = "number"
+label = "Products per page"
+default = 12
+
+[[settings]]
+name = "guest_checkout"
+kind = "toggle"
+label = "Let people check out without an account"
+default = true
+
+[[settings]]
+name = "checkout_style"
+kind = "select"
+label = "Checkout"
+help = "One page, or the address first and delivery and payment second."
+options = ["one_page", "steps"]
+default = "one_page"
+
+[[settings]]
+name = "tax_enabled"
+kind = "toggle"
+label = "Charge taxes"
+help = "Add the rates under Shipping and taxes."
+default = false
+
+[[settings]]
+name = "prices_include_tax"
+kind = "toggle"
+label = "Prices already include tax"
+default = false
+
+[[settings]]
+name = "tax_based_on"
+kind = "select"
+label = "Charge tax by"
+help = "Where the order is delivered, or where the shop is."
+options = ["shipping", "store"]
+default = "shipping"
+
+[[settings]]
+name = "bank_transfer_enabled"
+kind = "toggle"
+label = "Accept bank transfers"
+default = true
+
+[[settings]]
+name = "bank_instructions"
+kind = "textarea"
+label = "Bank details"
+help = "Shown and emailed to customers who pay by transfer."
+
+[[settings]]
+name = "cod_enabled"
+kind = "toggle"
+label = "Accept payment on delivery or at pickup"
+default = true
+
+[[settings]]
+name = "pickup_enabled"
+kind = "toggle"
+label = "Offer pickup at your pickup locations"
+default = true
+
+[[settings]]
+name = "stock_deduction"
+kind = "select"
+label = "Take stock"
+help = "When the order is placed (and give it back if it is canceled), or only when it is paid."
+options = ["on_order", "on_payment"]
+default = "on_order"
+
+[[settings]]
+name = "low_stock_threshold"
+kind = "number"
+label = "Low stock alert at"
+default = 5
+
+[[settings]]
+name = "cancel_unpaid_after_hours"
+kind = "number"
+label = "Cancel unpaid orders after (hours)"
+help = "0 never cancels them."
+default = 0
+
+[[settings]]
+name = "abandoned_cart_hours"
+kind = "number"
+label = "A cart is abandoned after (hours)"
+default = 4
+
+[[settings]]
+name = "abandoned_cart_emails"
+kind = "toggle"
+label = "Email a reminder for abandoned carts"
+help = "Once per cart, when its owner left an email address."
+default = true
+
+[[settings]]
+name = "invoice_prefix"
+kind = "text"
+label = "Invoice number prefix"
+default = "INV-"
+
+[[settings]]
+name = "invoice_details"
+kind = "textarea"
+label = "Your details on invoices"
+help = "Legal name, address and tax number."
+
+[[settings]]
+name = "api_key"
+kind = "text"
+label = "API key"
+help = "At least 16 characters. Other systems send it as a bearer token to read orders and set stock. Leave empty to keep that part of the API closed."
+
+# Tables. FreyaCMS creates them as px_shop__<name> and adds id, created_at and updated_at.
+
+[[tables]]
+name = "products"
+columns = [
+    { name = "name", type = "string" },
+    { name = "slug", type = "string" },
+    { name = "status", type = "string" },
+    { name = "kind", type = "string" },
+    { name = "featured", type = "boolean" },
+    { name = "summary", type = "text" },
+    { name = "description", type = "text" },
+    { name = "price", type = "integer" },
+    { name = "tax_class", type = "string" },
+    { name = "sale_price", type = "integer", nullable = true },
+    { name = "sale_starts_at", type = "integer", nullable = true },
+    { name = "sale_ends_at", type = "integer", nullable = true },
+    { name = "sku", type = "string" },
+    { name = "barcode", type = "string" },
+    { name = "manage_stock", type = "boolean" },
+    { name = "stock", type = "integer" },
+    { name = "low_stock_threshold", type = "integer" },
+    { name = "weight", type = "integer" },
+    { name = "image", type = "string" },
+    { name = "gallery", type = "json" },
+    { name = "post_id", type = "integer", nullable = true },
+    { name = "download_url", type = "string" },
+    { name = "options", type = "json" },
+    { name = "sold", type = "integer" },
+]
+unique = [["slug"]]
+indexes = [["status"], ["sku"]]
+
+[[tables]]
+name = "variants"
+columns = [
+    { name = "product_id", type = "integer" },
+    { name = "name", type = "string" },
+    { name = "sku", type = "string" },
+    { name = "barcode", type = "string" },
+    { name = "price", type = "integer", nullable = true },
+    { name = "stock", type = "integer" },
+    { name = "weight", type = "integer", nullable = true },
+    { name = "position", type = "integer" },
+    { name = "active", type = "boolean" },
+]
+indexes = [["product_id"], ["sku"]]
+
+[[tables]]
+name = "categories"
+columns = [
+    { name = "name", type = "string" },
+    { name = "slug", type = "string" },
+    { name = "description", type = "text" },
+    { name = "position", type = "integer" },
+]
+unique = [["slug"]]
+
+[[tables]]
+name = "tags"
+columns = [{ name = "name", type = "string" }, { name = "slug", type = "string" }]
+unique = [["slug"]]
+
+[[tables]]
+name = "product_categories"
+columns = [{ name = "product_id", type = "integer" }, { name = "category_id", type = "integer" }]
+unique = [["product_id", "category_id"]]
+indexes = [["category_id"]]
+
+[[tables]]
+name = "product_tags"
+columns = [{ name = "product_id", type = "integer" }, { name = "tag_id", type = "integer" }]
+unique = [["product_id", "tag_id"]]
+indexes = [["tag_id"]]
+
+[[tables]]
+name = "locations"
+columns = [
+    { name = "name", type = "string" },
+    { name = "code", type = "string" },
+    { name = "address", type = "text" },
+    { name = "is_default", type = "boolean" },
+    { name = "is_pickup", type = "boolean" },
+    { name = "active", type = "boolean" },
+]
+unique = [["code"]]
+
+[[tables]]
+name = "stock_levels"
+columns = [
+    { name = "product_id", type = "integer" },
+    { name = "variant_id", type = "integer" },
+    { name = "location_id", type = "integer" },
+    { name = "quantity", type = "integer" },
+]
+unique = [["product_id", "variant_id", "location_id"]]
+
+[[tables]]
+name = "stock_movements"
+columns = [
+    { name = "product_id", type = "integer" },
+    { name = "variant_id", type = "integer" },
+    { name = "location_id", type = "integer" },
+    { name = "quantity", type = "integer" },
+    { name = "reason", type = "string" },
+    { name = "reference", type = "string" },
+    { name = "note", type = "string" },
+]
+indexes = [["reference"], ["product_id"]]
+
+[[tables]]
+name = "carts"
+columns = [
+    { name = "token", type = "string" },
+    { name = "user_id", type = "integer", nullable = true },
+    { name = "email", type = "string" },
+    { name = "coupon_code", type = "string" },
+    { name = "status", type = "string" },
+    { name = "recovery_token", type = "string" },
+    { name = "item_count", type = "integer" },
+    { name = "subtotal", type = "integer" },
+    { name = "touched_at", type = "integer" },
+    { name = "reminded_at", type = "integer", nullable = true },
+    { name = "recovered", type = "boolean" },
+]
+unique = [["token"]]
+indexes = [["status"], ["recovery_token"], ["user_id"]]
+
+[[tables]]
+name = "cart_items"
+columns = [
+    { name = "cart_id", type = "integer" },
+    { name = "product_id", type = "integer" },
+    { name = "variant_id", type = "integer" },
+    { name = "quantity", type = "integer" },
+]
+unique = [["cart_id", "product_id", "variant_id"]]
+
+[[tables]]
+name = "orders"
+columns = [
+    { name = "number", type = "string" },
+    { name = "token", type = "string" },
+    { name = "cart_token", type = "string" },
+    { name = "user_id", type = "integer", nullable = true },
+    { name = "email", type = "string" },
+    { name = "status", type = "string" },
+    { name = "payment_status", type = "string" },
+    { name = "payment_method", type = "string" },
+    { name = "payment_label", type = "string" },
+    { name = "payment_reference", type = "string" },
+    { name = "currency", type = "string" },
+    { name = "subtotal", type = "integer" },
+    { name = "discount", type = "integer" },
+    { name = "shipping", type = "integer" },
+    { name = "tax", type = "integer" },
+    { name = "total", type = "integer" },
+    { name = "refunded", type = "integer" },
+    { name = "prices_include_tax", type = "boolean" },
+    { name = "coupon_code", type = "string" },
+    { name = "shipping_method", type = "string" },
+    { name = "shipping_rate", type = "string" },
+    { name = "pickup_location_id", type = "integer", nullable = true },
+    { name = "billing", type = "json" },
+    { name = "note", type = "text" },
+    { name = "day", type = "string" },
+    { name = "carrier", type = "string" },
+    { name = "tracking_number", type = "string" },
+    { name = "tracking_url", type = "string" },
+    { name = "label_url", type = "string" },
+    { name = "paid_at", type = "integer", nullable = true },
+    { name = "shipped_at", type = "integer", nullable = true },
+    { name = "delivered_at", type = "integer", nullable = true },
+    { name = "canceled_at", type = "integer", nullable = true },
+    { name = "stock_taken", type = "boolean" },
+]
+unique = [["number"], ["token"]]
+indexes = [["status"], ["day"], ["email"], ["user_id"]]
+
+[[tables]]
+name = "order_items"
+columns = [
+    { name = "order_id", type = "integer" },
+    { name = "product_id", type = "integer" },
+    { name = "variant_id", type = "integer" },
+    { name = "name", type = "string" },
+    { name = "sku", type = "string" },
+    { name = "kind", type = "string" },
+    { name = "quantity", type = "integer" },
+    { name = "unit_price", type = "integer" },
+    { name = "total", type = "integer" },
+    { name = "tax", type = "integer" },
+    { name = "tax_rate", type = "integer" },
+    { name = "download_url", type = "string" },
+    { name = "refunded_quantity", type = "integer" },
+]
+indexes = [["order_id"], ["product_id"]]
+
+[[tables]]
+name = "order_events"
+columns = [
+    { name = "order_id", type = "integer" },
+    { name = "kind", type = "string" },
+    { name = "status", type = "string" },
+    { name = "message", type = "text" },
+    { name = "actor", type = "string" },
+]
+indexes = [["order_id"]]
+
+[[tables]]
+name = "refunds"
+columns = [
+    { name = "order_id", type = "integer" },
+    { name = "amount", type = "integer" },
+    { name = "reason", type = "string" },
+    { name = "reference", type = "string" },
+    { name = "by_hand", type = "boolean" },
+    { name = "items", type = "json" },
+]
+indexes = [["order_id"]]
+
+[[tables]]
+name = "coupons"
+columns = [
+    { name = "code", type = "string" },
+    { name = "kind", type = "string" },
+    { name = "amount", type = "integer" },
+    { name = "min_subtotal", type = "integer" },
+    { name = "product_id", type = "integer", nullable = true },
+    { name = "usage_limit", type = "integer", nullable = true },
+    { name = "per_customer_limit", type = "integer", nullable = true },
+    { name = "used", type = "integer" },
+    { name = "starts_at", type = "integer", nullable = true },
+    { name = "expires_at", type = "integer", nullable = true },
+    { name = "description", type = "string" },
+    { name = "active", type = "boolean" },
+]
+unique = [["code"]]
+
+[[tables]]
+name = "shipping_zones"
+columns = [
+    { name = "name", type = "string" },
+    { name = "position", type = "integer" },
+    { name = "countries", type = "json" },
+    { name = "regions", type = "json" },
+]
+
+[[tables]]
+name = "shipping_rates"
+columns = [
+    { name = "zone_id", type = "integer" },
+    { name = "name", type = "string" },
+    { name = "kind", type = "string" },
+    { name = "amount", type = "integer" },
+    { name = "min_subtotal", type = "integer" },
+    { name = "per_kg", type = "integer" },
+    { name = "max_weight", type = "integer", nullable = true },
+    { name = "active", type = "boolean" },
+]
+indexes = [["zone_id"]]
+
+[[tables]]
+name = "tax_rates"
+columns = [
+    { name = "name", type = "string" },
+    { name = "country", type = "string" },
+    { name = "region", type = "string" },
+    { name = "tax_class", type = "string" },
+    { name = "rate", type = "integer" },
+    { name = "applies_to_shipping", type = "boolean" },
+]
+
+[[tables]]
+name = "visits"
+columns = [{ name = "day", type = "string" }, { name = "visitor", type = "string" }]
+unique = [["day", "visitor"]]
+
+# Routes: pages under /shop, the API under /api/x/shop, and admin screens under /admin/x/shop.
+
+[[routes]]
+name = "catalog"
+area = "site"
+method = "GET"
+path = "/"
+
+[[routes]]
+name = "category"
+area = "site"
+method = "GET"
+path = "/category/{slug}"
+
+[[routes]]
+name = "tag"
+area = "site"
+method = "GET"
+path = "/tag/{slug}"
+
+[[routes]]
+name = "product"
+area = "site"
+method = "GET"
+path = "/product/{slug}"
+
+[[routes]]
+name = "cart"
+area = "site"
+method = "GET"
+path = "/cart"
+
+[[routes]]
+name = "cart.add"
+area = "site"
+method = "POST"
+path = "/cart/items"
+
+[[routes]]
+name = "cart.update"
+area = "site"
+method = "POST"
+path = "/cart/update"
+
+[[routes]]
+name = "cart.coupon"
+area = "site"
+method = "POST"
+path = "/cart/coupon"
+
+[[routes]]
+name = "cart.recover"
+area = "site"
+method = "GET"
+path = "/recover/{token}"
+
+[[routes]]
+name = "checkout"
+area = "site"
+method = "GET"
+path = "/checkout"
+
+[[routes]]
+name = "checkout.submit"
+area = "site"
+method = "POST"
+path = "/checkout"
+
+[[routes]]
+name = "order"
+area = "site"
+method = "GET"
+path = "/order/{token}"
+
+[[routes]]
+name = "order.return"
+area = "site"
+method = "GET"
+path = "/order/{token}/return"
+
+[[routes]]
+name = "order.pay"
+area = "site"
+method = "GET"
+path = "/order/{token}/pay"
+
+[[routes]]
+name = "order.cancel"
+area = "site"
+method = "POST"
+path = "/order/{token}/cancel"
+
+[[routes]]
+name = "order.invoice"
+area = "site"
+method = "GET"
+path = "/order/{token}/invoice"
+
+[[routes]]
+name = "order.download"
+area = "site"
+method = "GET"
+path = "/download/{token}/{item}"
+
+[[routes]]
+name = "feed.google"
+area = "site"
+method = "GET"
+path = "/feed/google.xml"
+
+[[routes]]
+name = "feed.meta"
+area = "site"
+method = "GET"
+path = "/feed/meta.csv"
+
+[[routes]]
+name = "account"
+area = "site"
+method = "GET"
+path = "/account"
+auth = true
+
+[[routes]]
+name = "api.products"
+area = "api"
+method = "GET"
+path = "/products"
+
+[[routes]]
+name = "api.product"
+area = "api"
+method = "GET"
+path = "/products/{id}"
+
+[[routes]]
+name = "api.categories"
+area = "api"
+method = "GET"
+path = "/categories"
+
+[[routes]]
+name = "api.orders"
+area = "api"
+method = "GET"
+path = "/orders"
+
+[[routes]]
+name = "api.order"
+area = "api"
+method = "GET"
+path = "/orders/{number}"
+
+[[routes]]
+name = "api.orders.update"
+area = "api"
+method = "POST"
+path = "/orders/{number}"
+
+[[routes]]
+name = "api.stock"
+area = "api"
+method = "PUT"
+path = "/stock"
+
+[[routes]]
+name = "api.webhook"
+area = "api"
+method = "POST"
+path = "/webhooks/{method}"
+
+[[routes]]
+name = "dashboard"
+area = "admin"
+method = "GET"
+path = "/"
+capability = "view_reports"
+
+[[routes]]
+name = "products.index"
+area = "admin"
+method = "GET"
+path = "/products"
+capability = "manage_catalog"
+
+[[routes]]
+name = "products.import"
+area = "admin"
+method = "GET"
+path = "/products/import"
+capability = "manage_catalog"
+
+[[routes]]
+name = "products.import.template"
+area = "admin"
+method = "GET"
+path = "/products/import/template.csv"
+capability = "manage_catalog"
+
+[[routes]]
+name = "products.import.store"
+area = "admin"
+method = "POST"
+path = "/products/import"
+capability = "manage_catalog"
+
+[[routes]]
+name = "products.new"
+area = "admin"
+method = "GET"
+path = "/products/new"
+capability = "manage_catalog"
+
+[[routes]]
+name = "products.store"
+area = "admin"
+method = "POST"
+path = "/products"
+capability = "manage_catalog"
+
+[[routes]]
+name = "products.edit"
+area = "admin"
+method = "GET"
+path = "/products/{id}"
+capability = "manage_catalog"
+
+[[routes]]
+name = "products.update"
+area = "admin"
+method = "POST"
+path = "/products/{id}"
+capability = "manage_catalog"
+
+[[routes]]
+name = "products.destroy"
+area = "admin"
+method = "POST"
+path = "/products/{id}/delete"
+capability = "manage_catalog"
+
+[[routes]]
+name = "categories.index"
+area = "admin"
+method = "GET"
+path = "/categories"
+capability = "manage_catalog"
+
+[[routes]]
+name = "categories.new"
+area = "admin"
+method = "GET"
+path = "/categories/new"
+capability = "manage_catalog"
+
+[[routes]]
+name = "categories.store"
+area = "admin"
+method = "POST"
+path = "/categories"
+capability = "manage_catalog"
+
+[[routes]]
+name = "categories.edit"
+area = "admin"
+method = "GET"
+path = "/categories/{id}"
+capability = "manage_catalog"
+
+[[routes]]
+name = "categories.update"
+area = "admin"
+method = "POST"
+path = "/categories/{id}"
+capability = "manage_catalog"
+
+[[routes]]
+name = "categories.destroy"
+area = "admin"
+method = "POST"
+path = "/categories/{id}/delete"
+capability = "manage_catalog"
+
+[[routes]]
+name = "tags.index"
+area = "admin"
+method = "GET"
+path = "/tags"
+capability = "manage_catalog"
+
+[[routes]]
+name = "tags.new"
+area = "admin"
+method = "GET"
+path = "/tags/new"
+capability = "manage_catalog"
+
+[[routes]]
+name = "tags.store"
+area = "admin"
+method = "POST"
+path = "/tags"
+capability = "manage_catalog"
+
+[[routes]]
+name = "tags.edit"
+area = "admin"
+method = "GET"
+path = "/tags/{id}"
+capability = "manage_catalog"
+
+[[routes]]
+name = "tags.update"
+area = "admin"
+method = "POST"
+path = "/tags/{id}"
+capability = "manage_catalog"
+
+[[routes]]
+name = "tags.destroy"
+area = "admin"
+method = "POST"
+path = "/tags/{id}/delete"
+capability = "manage_catalog"
+
+[[routes]]
+name = "inventory.index"
+area = "admin"
+method = "GET"
+path = "/inventory"
+capability = "manage_catalog"
+
+[[routes]]
+name = "inventory.edit"
+area = "admin"
+method = "GET"
+path = "/inventory/{product}/{variant}"
+capability = "manage_catalog"
+
+[[routes]]
+name = "inventory.update"
+area = "admin"
+method = "POST"
+path = "/inventory/{product}/{variant}"
+capability = "manage_catalog"
+
+[[routes]]
+name = "orders.index"
+area = "admin"
+method = "GET"
+path = "/orders"
+capability = "manage_orders"
+
+[[routes]]
+name = "orders.export"
+area = "admin"
+method = "GET"
+path = "/orders/export.csv"
+capability = "manage_orders"
+
+[[routes]]
+name = "orders.show"
+area = "admin"
+method = "GET"
+path = "/orders/{id}"
+capability = "manage_orders"
+
+[[routes]]
+name = "orders.status"
+area = "admin"
+method = "POST"
+path = "/orders/{id}/status"
+capability = "manage_orders"
+
+[[routes]]
+name = "orders.paid"
+area = "admin"
+method = "POST"
+path = "/orders/{id}/paid"
+capability = "manage_orders"
+
+[[routes]]
+name = "orders.refund"
+area = "admin"
+method = "POST"
+path = "/orders/{id}/refund"
+capability = "manage_orders"
+
+[[routes]]
+name = "orders.note"
+area = "admin"
+method = "POST"
+path = "/orders/{id}/note"
+capability = "manage_orders"
+
+[[routes]]
+name = "orders.label"
+area = "admin"
+method = "POST"
+path = "/orders/{id}/label"
+capability = "manage_orders"
+
+[[routes]]
+name = "carts.index"
+area = "admin"
+method = "GET"
+path = "/carts"
+capability = "manage_orders"
+
+[[routes]]
+name = "carts.remind"
+area = "admin"
+method = "POST"
+path = "/carts/{id}/remind"
+capability = "manage_orders"
+
+[[routes]]
+name = "coupons.index"
+area = "admin"
+method = "GET"
+path = "/coupons"
+capability = "manage_shop"
+
+[[routes]]
+name = "coupons.new"
+area = "admin"
+method = "GET"
+path = "/coupons/new"
+capability = "manage_shop"
+
+[[routes]]
+name = "coupons.store"
+area = "admin"
+method = "POST"
+path = "/coupons"
+capability = "manage_shop"
+
+[[routes]]
+name = "coupons.edit"
+area = "admin"
+method = "GET"
+path = "/coupons/{id}"
+capability = "manage_shop"
+
+[[routes]]
+name = "coupons.update"
+area = "admin"
+method = "POST"
+path = "/coupons/{id}"
+capability = "manage_shop"
+
+[[routes]]
+name = "coupons.destroy"
+area = "admin"
+method = "POST"
+path = "/coupons/{id}/delete"
+capability = "manage_shop"
+
+[[routes]]
+name = "zones.index"
+area = "admin"
+method = "GET"
+path = "/shipping"
+capability = "manage_shop"
+
+[[routes]]
+name = "zones.new"
+area = "admin"
+method = "GET"
+path = "/shipping/new"
+capability = "manage_shop"
+
+[[routes]]
+name = "zones.store"
+area = "admin"
+method = "POST"
+path = "/shipping"
+capability = "manage_shop"
+
+[[routes]]
+name = "zones.edit"
+area = "admin"
+method = "GET"
+path = "/shipping/{id}"
+capability = "manage_shop"
+
+[[routes]]
+name = "zones.update"
+area = "admin"
+method = "POST"
+path = "/shipping/{id}"
+capability = "manage_shop"
+
+[[routes]]
+name = "zones.destroy"
+area = "admin"
+method = "POST"
+path = "/shipping/{id}/delete"
+capability = "manage_shop"
+
+[[routes]]
+name = "rates.index"
+area = "admin"
+method = "GET"
+path = "/shipping-rates"
+capability = "manage_shop"
+
+[[routes]]
+name = "rates.new"
+area = "admin"
+method = "GET"
+path = "/shipping-rates/new"
+capability = "manage_shop"
+
+[[routes]]
+name = "rates.store"
+area = "admin"
+method = "POST"
+path = "/shipping-rates"
+capability = "manage_shop"
+
+[[routes]]
+name = "rates.edit"
+area = "admin"
+method = "GET"
+path = "/shipping-rates/{id}"
+capability = "manage_shop"
+
+[[routes]]
+name = "rates.update"
+area = "admin"
+method = "POST"
+path = "/shipping-rates/{id}"
+capability = "manage_shop"
+
+[[routes]]
+name = "rates.destroy"
+area = "admin"
+method = "POST"
+path = "/shipping-rates/{id}/delete"
+capability = "manage_shop"
+
+[[routes]]
+name = "taxes.index"
+area = "admin"
+method = "GET"
+path = "/taxes"
+capability = "manage_shop"
+
+[[routes]]
+name = "taxes.new"
+area = "admin"
+method = "GET"
+path = "/taxes/new"
+capability = "manage_shop"
+
+[[routes]]
+name = "taxes.store"
+area = "admin"
+method = "POST"
+path = "/taxes"
+capability = "manage_shop"
+
+[[routes]]
+name = "taxes.edit"
+area = "admin"
+method = "GET"
+path = "/taxes/{id}"
+capability = "manage_shop"
+
+[[routes]]
+name = "taxes.update"
+area = "admin"
+method = "POST"
+path = "/taxes/{id}"
+capability = "manage_shop"
+
+[[routes]]
+name = "taxes.destroy"
+area = "admin"
+method = "POST"
+path = "/taxes/{id}/delete"
+capability = "manage_shop"
+
+[[routes]]
+name = "locations.index"
+area = "admin"
+method = "GET"
+path = "/locations"
+capability = "manage_shop"
+
+[[routes]]
+name = "locations.new"
+area = "admin"
+method = "GET"
+path = "/locations/new"
+capability = "manage_shop"
+
+[[routes]]
+name = "locations.store"
+area = "admin"
+method = "POST"
+path = "/locations"
+capability = "manage_shop"
+
+[[routes]]
+name = "locations.edit"
+area = "admin"
+method = "GET"
+path = "/locations/{id}"
+capability = "manage_shop"
+
+[[routes]]
+name = "locations.update"
+area = "admin"
+method = "POST"
+path = "/locations/{id}"
+capability = "manage_shop"
+
+[[routes]]
+name = "locations.destroy"
+area = "admin"
+method = "POST"
+path = "/locations/{id}/delete"
+capability = "manage_shop"

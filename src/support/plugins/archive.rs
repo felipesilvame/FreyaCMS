@@ -5,11 +5,12 @@ use std::collections::BTreeMap;
 use std::io::{Cursor, Read};
 
 /// The files a plugin package may contain, and the largest size each may have.
-pub const ALLOWED_FILES: [(&str, u64); 6] = [
+pub const ALLOWED_FILES: [(&str, u64); 7] = [
     ("plugin.toml", 64 * 1024),
     ("plugin.wasm", 20 * 1024 * 1024),
     ("icon.svg", 64 * 1024),
     ("style.css", 64 * 1024),
+    ("script.js", 256 * 1024),
     ("README.md", 256 * 1024),
     ("LICENSE", 64 * 1024),
 ];

@@ -4,8 +4,9 @@ use laravel::model::create;
 use laravel::prelude::*;
 use laravel::validation::invalid;
 use serde::Serialize;
-use serde_json::json;
+use serde_json::{Value, json};
 
+use crate::actions::plugins;
 use crate::models::{Role, SitePolicy, User};
 use crate::support::trans;
 
@@ -27,6 +28,10 @@ pub struct StoreUser {
     #[validate(required, email, max_length(255), unique(User::email))]
     pub email: String,
     pub role: Role,
+    #[fill(skip)]
+    #[serde(default)]
+    #[validate(max_items(50), each(max_length(120)))]
+    pub plugin_roles: Vec<String>,
     #[validate(required, password)]
     pub password: Password,
 }
@@ -40,6 +45,10 @@ pub struct UpdateUser {
     #[validate(required, email, max_length(255), unique(User::email, ignore = route("user")))]
     pub email: String,
     pub role: Role,
+    #[fill(skip)]
+    #[serde(default)]
+    #[validate(max_items(50), each(max_length(120)))]
+    pub plugin_roles: Vec<String>,
     #[fill(skip)]
     #[validate(password)]
     pub password: Option<Password>,
@@ -73,7 +82,7 @@ pub async fn create(Authenticated(user): Authenticated<User>) -> laravel::Result
 
     Ok(inertia::render(
         "Admin/Users/Edit",
-        props! { user => json!(null), roles => roles() },
+        props! { user => json!(null), roles => roles(), plugin_roles => plugins::roles().await? },
     ))
 }
 
@@ -83,8 +92,11 @@ pub async fn store(
 ) -> laravel::Result<Redirect> {
     user.authorize(SitePolicy::manage_users, ()).await?;
 
+    let plugin_roles = known_roles(&input.plugin_roles).await?;
+
     create!(User {
         email_verified_at: laravel::now(),
+        plugin_roles,
         ..input
     })
     .await?;
@@ -99,7 +111,7 @@ pub async fn edit(Authenticated(user): Authenticated<User>, target: User) -> lar
 
     Ok(inertia::render(
         "Admin/Users/Edit",
-        props! { user => target, roles => roles() },
+        props! { user => target, roles => roles(), plugin_roles => plugins::roles().await? },
     ))
 }
 
@@ -114,7 +126,8 @@ pub async fn update(
         invalid!(role => "You can't remove your own administrator role.");
     }
 
-    let mut change = user.update().fill(&input);
+    let plugin_roles = known_roles(&input.plugin_roles).await?;
+    let mut change = user.update().fill(&input).plugin_roles(plugin_roles);
 
     if let Some(password) = &input.password {
         change = change.password(password);
@@ -141,7 +154,18 @@ pub async fn destroy(Authenticated(actor): Authenticated<User>, user: User) -> l
     Ok(redirect!(index))
 }
 
-fn roles() -> Vec<serde_json::Value> {
+/// Keeps only roles an enabled plugin declares, so a stale or made-up name is never stored.
+async fn known_roles(submitted: &[String]) -> laravel::Result<Option<Value>> {
+    let known: Vec<Value> = plugins::roles().await?;
+    let kept: Vec<&String> = submitted
+        .iter()
+        .filter(|role| known.iter().any(|known| known["value"] == role.as_str()))
+        .collect();
+
+    Ok((!kept.is_empty()).then(|| json!(kept)))
+}
+
+fn roles() -> Vec<Value> {
     Role::ALL
         .iter()
         .map(|role| json!({ "value": role, "label": role.label() }))

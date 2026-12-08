@@ -1,12 +1,12 @@
 use laravel::auth::{Authenticate, RedirectIfAuthenticated};
 use laravel::head::{Head, Robots};
-use laravel::http::middleware::{LimitUploads, PreventRequestForgery, Throttle};
+use laravel::http::middleware::{LimitUploads, Throttle};
 use laravel::prelude::*;
 use laravel::routing::{Action, resource};
 
 use crate::http::handlers::admin::{
     categories as admin_categories, comments as admin_comments, dashboard, media, menus, pages as admin_pages,
-    plugins as admin_plugins, posts, profile, settings, tags as admin_tags, theme, users,
+    plugins as admin_plugins, posts, profile, settings, tags as admin_tags, theme, users, webhooks,
 };
 use crate::http::handlers::auth::{login, register};
 use crate::http::handlers::{blog, categories, comments, feed, home, locale, pages, plugins, sitemap, tags};
@@ -25,6 +25,7 @@ pub fn routes(route: &mut Router) {
     route.put("/locale", locale::update);
     route.get("/plugins/{plugin}/style.css", plugins::style::show);
     route.get("/plugins/{plugin}/icon.svg", plugins::icon::show);
+    route.get("/plugins/{plugin}/script.js", plugins::script::show);
 
     route.middleware(RedirectIfAuthenticated).group(|route| {
         route.get("/login", login::create);
@@ -108,6 +109,12 @@ pub fn routes(route: &mut Router) {
                     .middleware(Throttle::per_minute(240).bucket("plugin-preview"));
             });
 
+            // Plugins draw their own admin screens under /admin/x/<plugin>.
+            route.any("/x/{plugin}", admin_plugins::screens::show);
+            route.any("/x/{plugin}/{*path}", admin_plugins::screens::show);
+
+            resource!(webhooks).except([Action::Create, Action::Show, Action::Edit]);
+
             resource!(menus).except([Action::Create, Action::Show, Action::Edit]);
             resource!(settings).single();
             resource!(theme).single();
@@ -117,9 +124,11 @@ pub fn routes(route: &mut Router) {
         });
 
     // Pages live at the root, so this comes after every other route.
-    route.get("/{post:slug}", pages::show);
+    route.get("/{slug}", pages::show);
 
+    // A plugin's pages live under its mount, like /shop/cart. They are served from the fallback so
+    // they never shadow a file in public/, and keep forgery protection because visitors post to them.
     route
-        .fallback(async || laravel::abort(404))
-        .without_middleware::<PreventRequestForgery>();
+        .fallback(plugins::site::show)
+        .middleware(Throttle::per_minute(240).bucket("plugin-pages"));
 }

@@ -30,6 +30,8 @@ pub struct Plugin {
     pub approved_permissions: Permissions,
     pub settings: Value,
     pub previous_version: Option<String>,
+    /// The version the plugin's stored data was last prepared for, by its upgrade step if it has one.
+    pub data_version: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 
@@ -40,6 +42,24 @@ pub struct Plugin {
 impl Plugin {
     pub fn module_path(&self) -> String {
         format!("{}/plugin.wasm", self.slug)
+    }
+
+    /// What the plugin both asked for and was granted.
+    pub fn granted(&self) -> Permissions {
+        self.manifest.permissions.granted(&self.approved_permissions)
+    }
+
+    /// Where the plugin's site routes live, like `/shop`.
+    pub fn site_prefix(&self) -> Option<String> {
+        self.manifest.mount.as_ref().map(|mount| format!("/{mount}"))
+    }
+
+    pub fn admin_prefix(&self) -> String {
+        format!("/admin/x/{}", self.slug)
+    }
+
+    pub fn api_prefix(&self) -> String {
+        format!("/api/x/{}", self.slug)
     }
 
     /// Whether the plugin asks for more than the admin approved, so it must be approved again.

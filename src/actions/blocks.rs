@@ -501,6 +501,158 @@ pub fn clean_plugin_html(html: &str, slug: &str) -> String {
         .to_string()
 }
 
+/// What a plugin may render on its own pages and in blocks it renders itself: everything
+/// [`clean_plugin_html`] allows, plus forms, sectioning tags and video. A form survives only when
+/// it posts to the plugin's own site routes (`mount`, like `/shop`), since the page submits it with
+/// the visitor's session. Text an editor's browser sends back never goes through here.
+pub fn clean_interactive_html(html: &str, slug: &str, mount: Option<&str>) -> String {
+    const EXTRA_TAGS: [&str; 26] = [
+        "form", "input", "select", "option", "optgroup", "textarea", "button", "label", "fieldset", "legend",
+        "section", "article", "header", "footer", "nav", "aside", "small", "dl", "dt", "dd", "details", "summary",
+        "time", "video", "source", "del",
+    ];
+    const INPUT_TYPES: [&str; 11] = [
+        "text", "email", "tel", "number", "hidden", "checkbox", "radio", "search", "url", "date", "submit",
+    ];
+
+    let tags: HashSet<&str> = RICH_TAGS.into_iter().chain(EXTRA_TAGS).collect();
+    let prefix = format!("{slug}-");
+    let mount = mount.map(str::to_owned);
+
+    sanitizer(tags)
+        .add_generic_attributes(["class", "style", "title", "aria-label", "aria-hidden", "role"])
+        .add_tag_attributes("form", &["action", "method", "data-confirm"])
+        .add_tag_attributes(
+            "input",
+            &[
+                "type",
+                "name",
+                "value",
+                "placeholder",
+                "required",
+                "min",
+                "max",
+                "step",
+                "checked",
+                "disabled",
+                "readonly",
+                "maxlength",
+                "minlength",
+                "pattern",
+                "autocomplete",
+                "inputmode",
+                "size",
+                "data-autosubmit",
+            ],
+        )
+        .add_tag_attributes("select", &["name", "required", "disabled", "data-autosubmit"])
+        .add_tag_attributes("option", &["value", "selected", "disabled"])
+        .add_tag_attributes("optgroup", &["label", "disabled"])
+        .add_tag_attributes(
+            "textarea",
+            &[
+                "name",
+                "rows",
+                "placeholder",
+                "required",
+                "maxlength",
+                "disabled",
+                "readonly",
+            ],
+        )
+        .add_tag_attributes("button", &["type", "name", "value", "disabled", "data-confirm"])
+        .add_tag_attributes("details", &["open"])
+        .add_tag_attributes("time", &["datetime"])
+        .add_tag_attributes(
+            "video",
+            &[
+                "src",
+                "poster",
+                "controls",
+                "preload",
+                "muted",
+                "loop",
+                "playsinline",
+                "width",
+                "height",
+            ],
+        )
+        .add_tag_attributes("source", &["src", "type"])
+        .filter_style_properties(PLUGIN_STYLES.into_iter().collect())
+        .attribute_filter(move |element, attribute, value| match (element, attribute) {
+            (_, "class") => {
+                let classes: Vec<&str> = value
+                    .split_whitespace()
+                    .filter(|class| class.starts_with(&prefix))
+                    .collect();
+                (!classes.is_empty()).then(|| classes.join(" ").into())
+            }
+            ("form", "action") => mount
+                .as_deref()
+                .is_some_and(|mount| is_under(value, mount))
+                .then(|| value.into()),
+            ("form", "method") => {
+                matches!(value.to_ascii_lowercase().as_str(), "get" | "post").then(|| value.to_ascii_lowercase().into())
+            }
+            ("input", "type") => Some(if INPUT_TYPES.contains(&value.to_ascii_lowercase().as_str()) {
+                value.to_ascii_lowercase().into()
+            } else {
+                "text".into()
+            }),
+            ("button", "type") => Some(
+                if value.eq_ignore_ascii_case("button") {
+                    "button"
+                } else {
+                    "submit"
+                }
+                .into(),
+            ),
+            _ => Some(value.into()),
+        })
+        .clean(html)
+        .to_string()
+}
+
+/// Whether a site-relative URL stays inside `mount`: `/shop`, `/shop/cart`, `/shop?page=2`.
+fn is_under(url: &str, mount: &str) -> bool {
+    let path = url.split(['?', '#']).next().unwrap_or_default();
+
+    safe_url(url) == url
+        && !path.contains("..")
+        && !path.contains('\\')
+        && (path == mount || path.strip_prefix(mount).is_some_and(|rest| rest.starts_with('/')))
+}
+
+/// The body of an email a plugin sends: block markup with the inline styles mail clients need,
+/// since an email can't link a stylesheet.
+pub fn clean_mail_html(html: &str) -> String {
+    const MAIL_STYLES: [&str; 12] = [
+        "line-height",
+        "font-family",
+        "border",
+        "border-top",
+        "border-bottom",
+        "border-collapse",
+        "max-width",
+        "height",
+        "vertical-align",
+        "display",
+        "padding-top",
+        "padding-bottom",
+    ];
+
+    let tags: HashSet<&str> = RICH_TAGS.into_iter().chain(["small", "del"]).collect();
+
+    sanitizer(tags)
+        .add_generic_attributes(["style"])
+        .add_tag_attributes("table", &["width", "cellpadding", "cellspacing", "border", "align"])
+        .add_tag_attributes("td", &["width", "align", "valign"])
+        .add_tag_attributes("th", &["width", "align", "valign"])
+        .filter_style_properties(PLUGIN_STYLES.into_iter().chain(MAIL_STYLES).collect())
+        .clean(html)
+        .to_string()
+}
+
 const PLUGIN_STYLES: [&str; 14] = [
     "color",
     "background-color",
@@ -615,7 +767,7 @@ pub fn plain_text(blocks: &[Block]) -> String {
     text
 }
 
-fn strip_tags(html: &str) -> String {
+pub fn strip_tags(html: &str) -> String {
     const BREAKING: [&str; 9] = ["p", "br", "li", "h2", "h3", "h4", "blockquote", "ul", "ol"];
 
     let mut out = String::with_capacity(html.len());
@@ -816,6 +968,38 @@ mod tests {
             Some("https://player.vimeo.com/video/12345")
         );
         assert_eq!(embed_url("https://evil.example/embed"), None);
+    }
+
+    #[test]
+    fn plugin_forms_only_post_to_the_plugins_own_pages() {
+        let html = concat!(
+            r#"<form action="/shop/cart" method="POST" onsubmit="x()"><input type="password" name="q" class="shop-q other">"#,
+            r#"<select name="v" data-autosubmit="1"><option value="1" selected>One</option></select>"#,
+            r#"<button type="submit" formaction="/admin/users/1">Add</button></form>"#,
+            r#"<form action="/admin/users/1" method="post"><button>Win</button></form>"#,
+            r#"<form action="/shopping/../admin" method="delete"></form><form action="//evil.example/shop/x"></form>"#,
+        );
+
+        let cleaned = clean_interactive_html(html, "shop", Some("/shop"));
+
+        assert!(
+            cleaned.contains(r#"<form action="/shop/cart" method="post">"#),
+            "{cleaned}"
+        );
+        assert!(
+            cleaned.contains(r#"<input type="text" name="q" class="shop-q">"#),
+            "{cleaned}"
+        );
+        assert!(cleaned.contains(r#"data-autosubmit="1""#));
+        assert!(!cleaned.contains("/admin"), "{cleaned}");
+        assert!(!cleaned.contains("evil"), "{cleaned}");
+        assert!(!cleaned.contains("onsubmit") && !cleaned.contains("formaction") && !cleaned.contains("delete"));
+
+        let without_pages = clean_interactive_html(html, "shop", None);
+        assert!(!without_pages.contains("action="), "{without_pages}");
+
+        let from_an_editor = clean_plugin_html(html, "shop");
+        assert!(!from_an_editor.contains("<form") && !from_an_editor.contains("<input"));
     }
 
     #[test]

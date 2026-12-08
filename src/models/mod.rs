@@ -8,6 +8,7 @@ mod post_revision;
 mod setting;
 mod tag;
 mod user;
+mod webhook;
 
 pub use category::{Category, CategoryFactory, CategoryPolicy};
 pub use comment::{Comment, CommentFactory, CommentPolicy, CommentStatus};
@@ -19,3 +20,4 @@ pub use post_revision::{PostRevision, PostRevisionFactory};
 pub use setting::{ErrorPages, PageChrome, Setting, SitePolicy, SiteSettings, THEMES};
 pub use tag::{Tag, TagFactory, TagPolicy};
 pub use user::{Role, User, UserFactory, UserPolicy};
+pub use webhook::Webhook;

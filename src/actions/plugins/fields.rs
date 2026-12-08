@@ -57,6 +57,7 @@ fn clean_value(field: &Field, value: Option<&Value>) -> Value {
                 "alt": image.get("alt").and_then(Value::as_str).unwrap_or_default().chars().take(300).collect::<String>(),
             })
         }
+        FieldKind::Reference => json!(value.and_then(Value::as_u64).filter(|id| *id > 0)),
         FieldKind::List => {
             let items = value.and_then(Value::as_array).cloned().unwrap_or_default();
             Value::Array(

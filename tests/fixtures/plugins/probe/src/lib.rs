@@ -68,3 +68,24 @@ pub fn settings_saved(Json(input): Json<Value>) -> FnResult<Json<Value>> {
 
     Ok(Json(json!({})))
 }
+
+/// Remembers every step it was asked to take, and fails on request to show that nothing is kept.
+#[plugin_fn]
+pub fn on_upgrade(Json(input): Json<Value>) -> FnResult<Json<Value>> {
+    let step = format!(
+        "{}>{}",
+        input["from"].as_str().unwrap_or("new"),
+        input["to"].as_str().unwrap_or_default()
+    );
+    let taken = unsafe { kv_get("upgrades".into())? };
+
+    unsafe {
+        kv_set("upgrades".into(), format!("{taken}{step};"))?;
+    }
+
+    if input["settings"]["suffix"] == "fail-upgrade" {
+        return Ok(Json(json!({ "error": "The old data can't be converted." })));
+    }
+
+    Ok(Json(json!({})))
+}

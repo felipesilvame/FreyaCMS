@@ -4,7 +4,7 @@ use laravel::prelude::*;
 use serde::Serialize;
 use serde_json::json;
 
-use crate::actions::templates;
+use crate::actions::{plugins, templates};
 use crate::http::seo;
 use crate::models::{Category, Comment, Post, PostKind, SiteSettings, User};
 use crate::support::trans;
@@ -76,6 +76,7 @@ pub async fn render(
     preview: bool,
 ) -> laravel::Result<Page> {
     templates::inherit(&mut post).await?;
+    plugins::render_dynamic(&mut post.blocks).await?;
 
     let comments_open = site.comments_enabled && post.comments_enabled && post.is_live();
 

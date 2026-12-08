@@ -1,0 +1,51 @@
+slug = "demopay"
+name = "Demo payments for Shop"
+version = "1.0.0"
+author = "FreyaCMS"
+description = "A pretend payment provider and courier for the Shop plugin. It approves every payment without charging anyone, so use it to try a shop out and as a starting point for a real gateway. Never leave it on in a shop that sells."
+api = 2
+
+[permissions]
+storage = true
+
+[hooks]
+events = ["shop.order.paid"]
+filters = [
+    "shop.payment_methods",
+    "shop.payment_start",
+    "shop.payment_status",
+    "shop.payment_webhook",
+    "shop.payment_refund",
+    "shop.shipping_rates",
+    "shop.shipping_label",
+    "shop.checkout_validate",
+]
+
+[[settings]]
+name = "label"
+kind = "text"
+label = "Name at checkout"
+default = "Card (demo)"
+
+[[settings]]
+name = "decline"
+kind = "toggle"
+label = "Decline every payment"
+help = "To see what a failed payment looks like."
+
+[[settings]]
+name = "webhook_secret"
+kind = "text"
+label = "Webhook secret"
+help = "Calls to /api/x/shop/webhooks/demopay must send it in the X-Demo-Signature header."
+
+[[settings]]
+name = "express"
+kind = "toggle"
+label = "Offer Demo Express shipping"
+default = true
+
+[[settings]]
+name = "require_tax_id"
+kind = "toggle"
+label = "Require a tax ID at checkout"

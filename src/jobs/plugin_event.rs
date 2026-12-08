@@ -19,11 +19,16 @@ impl RunPluginEvent {
             return Ok(());
         };
 
-        if !plugin.enabled {
+        if !plugin.enabled || !plugin.manifest.subscribes_to(&self.event) {
             return Ok(());
         }
 
-        let input = json!({ "event": self.event, "payload": self.payload, "settings": plugin.settings });
+        let input = json!({
+            "event": self.event,
+            "payload": self.payload,
+            "settings": plugin.settings,
+            "plugin": plugins::context(&plugin),
+        });
 
         plugins::call(&plugin, "on_event", &input, EVENT_LIMIT)
             .await?

@@ -11,3 +11,4 @@ pub mod settings;
 pub mod tags;
 pub mod theme;
 pub mod users;
+pub mod webhooks;

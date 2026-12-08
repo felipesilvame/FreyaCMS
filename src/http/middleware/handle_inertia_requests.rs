@@ -2,7 +2,7 @@ use laravel::inertia::{self, Props, props};
 use laravel::prelude::*;
 use serde_json::json;
 
-use crate::actions::menus;
+use crate::actions::{menus, plugins};
 use crate::models::{CategoryPolicy, CommentPolicy, MediaPolicy, PostPolicy, SitePolicy, SiteSettings, User};
 use crate::support::Locale;
 
@@ -27,11 +27,16 @@ impl inertia::Middleware for HandleInertiaRequests {
             "users": request.can(SitePolicy::manage_users, ()).await?,
             "plugins": request.can(SitePolicy::manage_plugins, ()).await?,
         });
+        let extensions = json!({
+            "menus": plugins::admin_menu(user.as_ref()).await?,
+            "scripts": plugins::scripts(user.as_ref()).await?,
+        });
 
         Ok(props! {
             auth => json!({ "user": user, "can": can }),
             site,
             menus,
+            plugins => extensions,
             locale => Locale::of(request),
             status => request.session().ok().and_then(|session| session.get::<String>("status")),
         })

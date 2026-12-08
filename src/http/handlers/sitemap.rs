@@ -2,6 +2,7 @@ use laravel::http::IntoResponse;
 use laravel::prelude::*;
 use laravel::url;
 
+use crate::actions::plugins;
 use crate::http::handlers::feed::escape;
 use crate::http::handlers::{blog, categories, pages, tags};
 use crate::models::{Category, Post, PostKind, Tag};
@@ -33,7 +34,7 @@ pub async fn show() -> laravel::Result<Response> {
 
     for post in &posts {
         let location = if post.kind == PostKind::Page {
-            route!(pages::show, post)?
+            route!(pages::show, &post.slug)?
         } else {
             route!(blog::show, post)?
         };
@@ -46,6 +47,13 @@ pub async fn show() -> laravel::Result<Response> {
 
     for tag in Tag::all().await? {
         entry(route!(tags::show, &tag)?, None);
+    }
+
+    for (path, updated_at) in plugins::sitemap_entries().await? {
+        let modified = updated_at
+            .and_then(|seconds| laravel::time::Timestamp::from_second(seconds).ok())
+            .map(|time| time.to_string());
+        entry(url::to(&path), modified);
     }
 
     xml.push_str("</urlset>");

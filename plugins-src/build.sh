@@ -20,7 +20,7 @@ trap 'rm -rf "$stage"' EXIT
 
 cp plugin.toml "$stage/"
 cp "target/wasm32-unknown-unknown/release/$name.wasm" "$stage/plugin.wasm"
-for extra in icon.svg style.css README.md LICENSE; do
+for extra in icon.svg style.css script.js README.md LICENSE; do
     [ -f "$extra" ] && cp "$extra" "$stage/"
 done
 

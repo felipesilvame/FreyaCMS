@@ -4,9 +4,13 @@ use laravel::head::{self, Head};
 use laravel::inertia::{self, Page, props};
 use laravel::model::create;
 use laravel::prelude::*;
+use serde_json::json;
+
+use crate::actions::plugins;
 
 use crate::http::handlers::admin::dashboard;
 use crate::models::{Role, SiteSettings, User};
+use crate::support::plugins::PluginEvent;
 use crate::support::trans;
 
 #[laravel::input]
@@ -42,6 +46,9 @@ pub async fn store(auth: Auth<User>, Valid(form): Valid<Register>) -> laravel::R
     .await?;
 
     auth.login(&user).await?;
+
+    let payload = json!({ "id": user.id, "name": user.name, "role": user.role });
+    plugins::announce(PluginEvent::UserRegistered, payload).await;
 
     Ok(redirect!(dashboard::show))
 }

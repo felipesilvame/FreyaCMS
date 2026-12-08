@@ -1,6 +1,7 @@
 pub mod activation;
 pub mod preview;
 pub mod rollback;
+pub mod screens;
 pub mod settings;
 
 use laravel::http::UploadedFile;
@@ -71,10 +72,15 @@ pub async fn update(
         invalid!(plugin => trans("That archive is a different plugin."));
     }
 
+    let was_enabled = plugin.enabled;
     let plugin = install::install(package, source, repository).await?;
 
     let message = if plugin.needs_approval() {
         trans(":name updated to :version. It asks for new permissions, so it was turned off until you approve them.")
+    } else if was_enabled && !plugin.enabled {
+        trans(
+            ":name updated to :version, but it could not prepare its data, so it was turned off. Turn it on to try again.",
+        )
     } else {
         trans(":name updated to :version.")
     };
@@ -150,6 +156,15 @@ pub fn summary(plugin: &Plugin) -> Value {
         "hooks": manifest.hooks,
         "blocks": manifest.blocks.iter().map(|block| &block.label).collect::<Vec<_>>(),
         "has_settings": !manifest.settings.is_empty(),
+        "mount": plugin.site_prefix(),
+        "tables": manifest.tables.len(),
+        "routes": manifest.routes.len(),
+        "capabilities": manifest.capabilities.iter().map(|capability| &capability.label).collect::<Vec<_>>(),
+        "roles": manifest.roles.iter().map(|role| &role.label).collect::<Vec<_>>(),
+        "emits": manifest.emits,
+        "home": manifest.admin_menu.first().filter(|_| plugin.enabled).map(|entry| {
+            format!("{}{}", plugin.admin_prefix(), entry.path.trim_end_matches('/'))
+        }),
         "previous_version": plugin.previous_version,
     })
 }

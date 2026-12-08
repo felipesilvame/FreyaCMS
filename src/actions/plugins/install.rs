@@ -8,7 +8,7 @@ use laravel::storage::{self, Disk};
 use laravel::stream::TryStreamExt;
 use serde::Deserialize;
 
-use crate::actions::plugins::{fields, rejected};
+use crate::actions::plugins::{database, fields, rejected};
 use crate::jobs::RerenderPluginBlocks;
 use crate::models::{Plugin, PluginDatum, PluginSource};
 use crate::support::plugins::archive::{self, ALLOWED_FILES, MAX_ARCHIVE_BYTES};
@@ -46,6 +46,10 @@ async fn check(mut files: PluginFiles) -> laravel::Result<Package> {
             "plugin.wasm does not export what plugin.toml declares: {}",
             missing.join(", ")
         )));
+    }
+
+    if files.get("script.js").is_some() && !manifest.permissions.scripts {
+        return Err(refused("script.js needs permissions.scripts = true in plugin.toml."));
     }
 
     if let Some(icon) = files.get("icon.svg") {
@@ -95,6 +99,10 @@ pub async fn install(package: Package, source: PluginSource, repository: Option<
             let settings = fields::clean(&manifest.settings, &plugin.settings);
             let previous_version = plugin.version.clone();
 
+            if plugin.enabled && still_approved && manifest.permissions.database {
+                database::sync_schema(&manifest).await?;
+            }
+
             update!(plugin {
                 name: manifest.name.clone(),
                 version: manifest.version.clone(),
@@ -106,6 +114,11 @@ pub async fn install(package: Package, source: PluginSource, repository: Option<
                 manifest,
             })
             .await?;
+
+            // A plugin never runs on data its new version hasn't prepared. Turning it on tries again...
+            if plugin.enabled && super::prepare_data(&mut plugin).await?.is_err() {
+                update!(plugin { enabled: false }).await?;
+            }
 
             if plugin.enabled {
                 RerenderPluginBlocks { plugin_id: plugin.id }.dispatch().await?;
@@ -197,7 +210,8 @@ pub async fn roll_back(plugin: &mut Plugin) -> laravel::Result<()> {
     Ok(())
 }
 
-/// Remove a plugin, its files and everything it stored. Blocks it rendered keep their last HTML.
+/// Remove a plugin, its files and everything it stored, its tables included. Blocks it rendered
+/// keep their last HTML.
 pub async fn uninstall(plugin: Plugin) -> laravel::Result<()> {
     let disk = storage::disk(DISK)?;
 
@@ -205,6 +219,7 @@ pub async fn uninstall(plugin: Plugin) -> laravel::Result<()> {
         .filter(PluginDatum::plugin_id.eq(plugin.id))
         .delete()
         .await?;
+    database::drop_tables(&plugin.manifest).await?;
 
     disk.delete_directory(&plugin.slug).await?;
     disk.delete_directory(&format!("{PREVIOUS}/{}", plugin.slug)).await?;

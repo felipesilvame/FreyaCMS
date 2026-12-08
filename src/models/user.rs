@@ -4,6 +4,7 @@ use laravel::model::{Faker, HasMany, IntoCreate, create, factory, model};
 use laravel::prelude::*;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::models::{Comment, Media, Post};
 
@@ -47,6 +48,8 @@ pub struct User {
     #[default]
     pub role: Role,
     pub bio: Option<String>,
+    /// Roles plugins added, each as `<plugin slug>:<role>`, held alongside the site role.
+    pub plugin_roles: Option<Value>,
     pub email_verified_at: Option<Timestamp>,
     #[serde(skip)]
     pub password: PasswordHash,
@@ -79,6 +82,16 @@ impl User {
             self.role,
             Role::Administrator | Role::Editor | Role::Author | Role::Contributor
         )
+    }
+
+    pub fn held_plugin_roles(&self) -> Vec<String> {
+        self.plugin_roles
+            .as_ref()
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|role| role.as_str().map(str::to_owned))
+            .collect()
     }
 
     /// Authors and above may publish posts without review.

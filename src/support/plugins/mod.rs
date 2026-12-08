@@ -6,5 +6,8 @@ pub mod manifest;
 pub mod runtime;
 
 pub use archive::{ArchiveError, Contents, PluginFiles};
-pub use manifest::{BlockType, Field, FieldKind, Manifest, Permissions, PluginEvent};
-pub use runtime::{RuntimeError, Sandbox, Storage};
+pub use manifest::{
+    Area, BlockType, Column, ColumnType, Field, FieldKind, Frequency, Manifest, Permissions, PluginEvent, Route, Table,
+    Verb,
+};
+pub use runtime::{Host, NoHost, RuntimeError, Sandbox, Storage};
