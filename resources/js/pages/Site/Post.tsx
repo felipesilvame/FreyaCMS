@@ -10,6 +10,7 @@ interface Props {
     post: Post;
     comments: Comment[];
     comments_open: boolean;
+    comments_closed_notice: boolean;
     can_comment: boolean;
     preview: boolean;
 }
@@ -163,12 +164,20 @@ function CommentItem({
     );
 }
 
-export default function PostPage({ post, comments, comments_open, can_comment, preview }: Props) {
+export default function PostPage({
+    post,
+    comments,
+    comments_open,
+    can_comment,
+    comments_closed_notice,
+    preview,
+}: Props) {
     const { site, auth } = usePage<SharedProps>().props;
     const { t, rich, formatDate } = useI18n();
     const isPage = post.kind === 'page';
     const topLevel = comments.filter((comment) => comment.parent_id === null);
     const repliesOf = (parent: Comment) => comments.filter((comment) => comment.parent_id === parent.id);
+    const showDiscussion = site.comments_enabled && (comments_open || comments.length > 0);
     const editUrl = isPage ? `/admin/pages/${post.id}/edit` : `/admin/posts/${post.id}/edit`;
 
     return (
@@ -258,7 +267,7 @@ export default function PostPage({ post, comments, comments_open, can_comment, p
                 </aside>
             )}
 
-            {site.comments_enabled && (
+            {showDiscussion ? (
                 <section
                     id="comments"
                     aria-labelledby="comments-heading"
@@ -303,11 +312,17 @@ export default function PostPage({ post, comments, comments_open, can_comment, p
                                     ),
                                 })}
                             </p>
-                        ) : (
+                        ) : comments_closed_notice ? (
                             <p className="text-sm text-site-muted">{t('site.comments_closed')}</p>
-                        )}
+                        ) : null}
                     </div>
                 </section>
+            ) : (
+                comments_closed_notice && (
+                    <p id="comments" className="mt-12 border-t border-site-border pt-8 text-sm text-site-muted">
+                        {t('site.comments_closed')}
+                    </p>
+                )
             )}
         </article>
     );

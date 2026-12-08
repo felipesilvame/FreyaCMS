@@ -13,6 +13,7 @@ A WordPress-style content management system built with [Laravel for Rust](https:
 
 - **Posts and pages** written in a visual block editor: drag blocks onto a live canvas, lay them out in 1 to 3 columns, edit text in place, and preview at desktop, tablet and mobile widths. Saved HTML is sanitized on the server.
 - **Page layouts:** each page can hide the site header, navigation, footer or its title, and pick a normal, wide or full-width content area.
+- **Templates:** mark a page as a template and let posts and pages inherit from it. Their content appears where the template's Content block sits, with the template's layout. Editing the template updates everything that uses it.
 - **Front page:** choose any published page as the site's home page from the settings.
 - **Error pages:** choose separately whether 4xx and 5xx error pages show the site header, navigation and footer.
 - **Languages:** the admin and the public site are available in English and Spanish. Visitors get their browser's language until they pick one with the language switcher.

@@ -126,6 +126,11 @@ export default function Index({ posts, counts, filters, kind }: Props) {
                                                 {t('settings.front_page')}
                                             </span>
                                         )}
+                                        {post.is_template && (
+                                            <span className="ml-2 rounded bg-slate-100 px-1.5 py-0.5 text-xs font-medium text-slate-600">
+                                                {t('posts.template.badge')}
+                                            </span>
+                                        )}
                                         <p className="text-xs text-slate-400">
                                             /{post.kind === 'page' ? '' : 'blog/'}
                                             {post.slug}
@@ -146,7 +151,7 @@ export default function Index({ posts, counts, filters, kind }: Props) {
                                             : formatDate(post.updated_at, true)}
                                     </td>
                                     <td className="px-4 py-3 text-right whitespace-nowrap">
-                                        {post.status === 'published' ? (
+                                        {post.status === 'published' && !post.is_template ? (
                                             <a
                                                 href={publicUrl(post)}
                                                 target="_blank"

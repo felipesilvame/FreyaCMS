@@ -56,7 +56,7 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
         .await?;
 
     let pages = Post::query()
-        .filter(Post::status.ne(PostStatus::Trash))
+        .filter(Post::status.ne(PostStatus::Trash) & Post::is_template.eq(false))
         .order_by(Post::kind)
         .order_by(Post::title)
         .get()

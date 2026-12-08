@@ -19,6 +19,7 @@ export default function Show({ pages }: Props) {
         comments_enabled: site.comments_enabled,
         comment_moderation: site.comment_moderation,
         allow_guest_comments: site.allow_guest_comments,
+        show_comments_closed: site.show_comments_closed,
         registration_enabled: site.registration_enabled,
         show_author: site.show_author,
         front_page_id: site.front_page_id,
@@ -110,6 +111,12 @@ export default function Show({ pages }: Props) {
                         checked={data.allow_guest_comments}
                         disabled={!data.comments_enabled}
                         onChange={(event) => setData('allow_guest_comments', event.target.checked)}
+                    />
+                    <Checkbox
+                        label={t('settings.show_comments_closed')}
+                        description={t('settings.show_comments_closed_hint')}
+                        checked={data.show_comments_closed}
+                        onChange={(event) => setData('show_comments_closed', event.target.checked)}
                     />
                 </div>
             </Card>

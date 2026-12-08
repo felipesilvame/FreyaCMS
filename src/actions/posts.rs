@@ -94,6 +94,7 @@ pub async fn prepare_blocks(
     kind: PostKind,
     title: &str,
     status: RequestedStatus,
+    is_template: bool,
 ) -> laravel::Result<Vec<Block>> {
     let saving = Saving {
         kind: if kind == PostKind::Page { "page" } else { "post" },
@@ -102,6 +103,11 @@ pub async fn prepare_blocks(
     };
 
     let blocks = clean_blocks(blocks)?;
+    let blocks = if is_template {
+        blocks
+    } else {
+        blocks::without_slots(blocks)
+    };
     let mut blocks = plugins::check_post(&saving, blocks).await?;
     plugins::render_blocks(&mut blocks).await?;
 
@@ -110,7 +116,7 @@ pub async fn prepare_blocks(
 
 /// Tell plugins about a post that just went live. `before` is the status it had, if it existed.
 pub async fn announce_if_published(post: &Post, before: Option<PostStatus>) {
-    if post.status != PostStatus::Published || before == Some(PostStatus::Published) {
+    if post.is_template || post.status != PostStatus::Published || before == Some(PostStatus::Published) {
         return;
     }
 

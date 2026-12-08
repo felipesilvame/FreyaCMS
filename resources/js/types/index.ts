@@ -52,6 +52,7 @@ export type ContentBlock =
           full_width?: boolean;
       }
     | { type: 'separator'; id: string }
+    | { type: 'content'; id: string }
     | PluginBlock;
 
 /** A block type added by a plugin. `html` is what the plugin rendered when the block was last saved or previewed. */
@@ -152,6 +153,12 @@ export interface PageLayout extends PageChrome {
     content_width: ContentWidth;
 }
 
+/** A page others can inherit from, with the layout it imposes on them. */
+export interface TemplateChoice extends PageLayout {
+    id: number;
+    title: string;
+}
+
 export interface Media {
     id: number;
     user_id: number | null;
@@ -196,6 +203,8 @@ export interface Post extends PageLayout {
     slug: string;
     excerpt: string | null;
     blocks: Block[];
+    is_template: boolean;
+    template_id: number | null;
     meta_title: string | null;
     meta_description: string | null;
     comments_enabled: boolean;
@@ -272,6 +281,7 @@ export interface SiteSettings {
     comments_enabled: boolean;
     comment_moderation: boolean;
     allow_guest_comments: boolean;
+    show_comments_closed: boolean;
     front_page_id: number | null;
     show_author: boolean;
     footer_text: string;

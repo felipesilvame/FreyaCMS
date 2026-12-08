@@ -4,8 +4,8 @@ use laravel::prelude::*;
 use laravel::time::Timestamp;
 use serde_json::json;
 
-use crate::actions::plugins;
 use crate::actions::posts::{self as workflow, RequestedStatus};
+use crate::actions::{plugins, templates};
 use crate::http::handlers::admin::posts::{PostFilters, listing, status_counts, unique_slug};
 use crate::models::{ContentWidth, Media, Post, PostKind, PostPolicy, User};
 use crate::support::trans;
@@ -43,10 +43,22 @@ pub struct PageInput {
     pub show_title: bool,
     #[serde(default)]
     pub content_width: ContentWidth,
+    #[serde(default)]
+    pub is_template: bool,
+    #[fill(skip)]
+    #[validate(exists(Post::id, filter = Post::is_usable_template()))]
+    pub template_id: Option<u64>,
     #[fill(skip)]
     pub status: RequestedStatus,
     #[fill(skip)]
     pub published_at: Option<Timestamp>,
+}
+
+impl PageInput {
+    /// Templates are one level deep: a template never inherits from another.
+    fn inherited_template(&self) -> Option<u64> {
+        self.template_id.filter(|_| !self.is_template)
+    }
 }
 
 pub async fn index(
@@ -77,6 +89,7 @@ pub async fn create(Authenticated(user): Authenticated<User>) -> laravel::Result
             can => json!({ "publish": true, "delete": false }),
             revisions_count => 0,
             plugin_blocks => plugins::block_types().await?,
+            templates => templates::choices().await?,
         },
     ))
 }
@@ -87,7 +100,14 @@ pub async fn store(
 ) -> laravel::Result<Redirect> {
     user.authorize(PostPolicy::create_page, ()).await?;
 
-    let blocks = workflow::prepare_blocks(input.blocks.clone(), PostKind::Page, &input.title, input.status).await?;
+    let blocks = workflow::prepare_blocks(
+        input.blocks.clone(),
+        PostKind::Page,
+        &input.title,
+        input.status,
+        input.is_template,
+    )
+    .await?;
     let publication = workflow::resolve_publication(input.status, input.published_at, None, true);
     let slug = unique_slug(PostKind::Page, input.slug.as_deref().unwrap_or(&input.title), None).await?;
     let excerpt = input.excerpt.clone().or_else(|| workflow::excerpt_from(&blocks));
@@ -100,6 +120,7 @@ pub async fn store(
         slug,
         excerpt,
         blocks: serde_json::to_value(&blocks)?,
+        template_id: input.inherited_template(),
         ..&input
     })
     .await?;
@@ -133,6 +154,7 @@ pub async fn edit(Authenticated(user): Authenticated<User>, mut post: Post) -> l
             can,
             revisions_count,
             plugin_blocks => plugins::block_types().await?,
+            templates => templates::choices().await?,
         },
     ))
 }
@@ -145,7 +167,14 @@ pub async fn update(
     user.authorize(PostPolicy::update, &post).await?;
     laravel::abort_unless(post.is_page(), 404)?;
 
-    let blocks = workflow::prepare_blocks(input.blocks.clone(), PostKind::Page, &input.title, input.status).await?;
+    let blocks = workflow::prepare_blocks(
+        input.blocks.clone(),
+        PostKind::Page,
+        &input.title,
+        input.status,
+        input.is_template,
+    )
+    .await?;
     let blocks = serde_json::to_value(&blocks)?;
     let may_publish = user.can(PostPolicy::publish, &post).await?;
     let publication = workflow::resolve_publication(input.status, input.published_at, Some(&post), may_publish);
@@ -167,6 +196,7 @@ pub async fn update(
         published_at: publication.published_at,
         slug,
         blocks,
+        template_id: input.inherited_template(),
         ..&input
     })
     .await?;

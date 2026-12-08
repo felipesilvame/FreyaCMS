@@ -71,6 +71,9 @@ pub struct Post {
     pub show_title: bool,
     #[default]
     pub content_width: ContentWidth,
+    #[default]
+    pub is_template: bool,
+    pub template_id: Option<u64>,
     pub meta_title: Option<String>,
     pub meta_description: Option<String>,
     #[default]
@@ -85,6 +88,8 @@ pub struct Post {
     pub author: BelongsTo<User>,
     #[belongs_to]
     pub featured_media: BelongsTo<Option<Media>>,
+    #[belongs_to]
+    pub template: BelongsTo<Option<Post>>,
     #[belongs_to_many]
     pub categories: BelongsToMany<Category>,
     #[belongs_to_many]
@@ -100,13 +105,20 @@ impl Post {
         Post::kind.eq(kind)
     }
 
-    /// Published content whose publish time has arrived.
+    /// Published content whose publish time has arrived. Templates only show through the content that uses them.
     pub fn is_published() -> Condition {
-        Post::status.eq(PostStatus::Published) & Post::published_at.is_past()
+        Post::status.eq(PostStatus::Published) & Post::published_at.is_past() & Post::is_template.eq(false)
     }
 
     pub fn is_live(&self) -> bool {
-        self.status == PostStatus::Published && self.published_at.is_some_and(|published_at| published_at.is_past())
+        !self.is_template
+            && self.status == PostStatus::Published
+            && self.published_at.is_some_and(|published_at| published_at.is_past())
+    }
+
+    /// Pages that posts and pages may inherit from.
+    pub fn is_usable_template() -> Condition {
+        Post::of_kind(PostKind::Page) & Post::is_template.eq(true) & Post::status.ne(PostStatus::Trash)
     }
 
     pub fn by(user: &User) -> Condition {
@@ -219,6 +231,10 @@ impl PostFactory {
 
     pub fn page(self) -> Self {
         self.state(|post, _| post.kind(PostKind::Page))
+    }
+
+    pub fn template(self) -> Self {
+        self.state(|post, _| post.kind(PostKind::Page).is_template(true))
     }
 
     pub fn published(self) -> Self {

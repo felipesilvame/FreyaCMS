@@ -233,6 +233,19 @@ const es: Messages = {
         no_featured_image: 'Sin imagen destacada.',
         no_categories: 'Aún no hay categorías. <link>Crea una</link>.',
         tags_hint: 'Separa las etiquetas con comas. Las etiquetas nuevas se crean automáticamente.',
+        template: {
+            title: 'Plantilla',
+            badge: 'Plantilla',
+            is_template: 'Usar esta página como plantilla',
+            is_template_hint:
+                'Las plantillas nunca son públicas. Añade un bloque Contenido donde deban aparecer las páginas y entradas que la usen.',
+            inherit: 'Heredar de',
+            inherit_hint:
+                'Muestra este contenido dentro de los bloques de la plantilla, con el diseño de la plantilla.',
+            none: 'Sin plantilla',
+            no_templates: 'Aún no hay plantillas. Marca una página como plantilla para heredar de ella.',
+            layout_inherited: 'El diseño viene de la plantilla «:title».',
+        },
         page_attributes: 'Atributos de la página',
         layout: {
             title: 'Diseño',
@@ -423,6 +436,9 @@ const es: Messages = {
         moderation: 'Retener los comentarios para moderación',
         moderation_hint: 'Los comentarios nuevos esperan la aprobación de un editor antes de mostrarse.',
         guest_comments: 'Permitir comentarios de visitantes que no han iniciado sesión',
+        show_comments_closed: 'Mostrar «Los comentarios están cerrados» donde no se puede comentar',
+        show_comments_closed_hint:
+            'Funciona por separado: el aviso aparece en cada entrada y página con los comentarios cerrados, aunque los comentarios estén desactivados en todo el sitio.',
         membership: 'Miembros',
         registration: 'Cualquiera puede registrarse',
         registration_hint: 'Las cuentas nuevas empiezan como suscriptor.',
@@ -559,6 +575,12 @@ const es: Messages = {
             button: { label: 'Botón', hint: 'Llamada a la acción' },
             html: { label: 'HTML', hint: 'Marcado personalizado' },
             separator: { label: 'Separador', hint: 'Línea horizontal' },
+            content: {
+                label: 'Contenido',
+                hint: 'Hueco para la página o entrada',
+                placeholder: 'La página o entrada que use esta plantilla aparece aquí.',
+                settings_hint: 'Marca dónde muestra su propio contenido la página o entrada que usa esta plantilla.',
+            },
             columns: { label: 'Columnas', hint: 'Bloques lado a lado' },
             plugin: { label: 'Bloque de plugin', hint: 'Añadido por un plugin' },
         },

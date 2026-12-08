@@ -22,6 +22,7 @@ import {
     blankPluginBlock,
     blockIcons,
     blockTypes,
+    templateBlockTypes,
     pluginTypeOf,
 } from '@/components/editor/blocks';
 import type { BuiltinBlockType } from '@/components/editor/blocks';
@@ -73,6 +74,8 @@ interface EditorApi {
     select: (id: string | null) => void;
     change: (block: Block) => void;
     insert: (type: NewBlock, at: Location) => void;
+    /** The built-in block types on offer. */
+    types: BuiltinBlockType[];
     /** The block types the enabled plugins add. */
     plugins: PluginBlockType[];
     remove: (id: string) => void;
@@ -189,6 +192,7 @@ export default function BlockEditor({
     title,
     inspector,
     pluginBlocks = [],
+    template = false,
 }: {
     blocks: Block[];
     pluginBlocks?: PluginBlockType[];
@@ -196,6 +200,8 @@ export default function BlockEditor({
     layout?: PageLayout;
     title?: string;
     inspector?: HTMLElement | null;
+    /** Whether the document is a template, which may hold the content block. */
+    template?: boolean;
 }) {
     const { t } = useI18n();
     const { site, menus } = usePage<SharedProps>().props;
@@ -232,6 +238,7 @@ export default function BlockEditor({
             target,
             dragging: dragging !== null,
             select: setSelected,
+            types: template ? templateBlockTypes : blockTypes,
             plugins: pluginBlocks,
             change: (block) => onChange(updateBlock(blocks, block.id, block)),
             insert: (type, at) => {
@@ -261,7 +268,7 @@ export default function BlockEditor({
                 return true;
             },
         }),
-        [blocks, selected, target, dragging, onChange, t, pluginBlocks],
+        [blocks, selected, target, dragging, onChange, t, pluginBlocks, template],
     );
 
     useEffect(() => {
@@ -386,7 +393,7 @@ export default function BlockEditor({
                             <div className="w-full border-t border-slate-100 pt-2">
                                 <p className="mb-1.5 text-xs text-slate-500">{t('editor.inserter_hint')}</p>
                                 <div className="grid grid-cols-3 gap-1 sm:grid-cols-4 xl:grid-cols-6">
-                                    {blockTypes.map((type) => (
+                                    {api.types.map((type) => (
                                         <PaletteItem
                                             key={type}
                                             type={type}
@@ -638,7 +645,7 @@ function Appender({ container, index }: { container: string; index: number }) {
     const editor = useEditor();
     const [open, setOpen] = useState(false);
     const names = useBlockNames();
-    const builtin = container === ROOT ? blockTypes : blockTypes.filter((type) => type !== 'columns');
+    const builtin = container === ROOT ? editor.types : editor.types.filter((type) => type !== 'columns');
     const types: NewBlock[] = [...builtin, ...editor.plugins];
 
     return (

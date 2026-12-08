@@ -1,6 +1,7 @@
 //! The block editor's document model. Content is stored as a JSON list of blocks, and every
 //! block is validated and sanitized here before it reaches the database or a visitor's browser.
 //! A columns block lays out its own lists of blocks side by side, one level deep.
+//! A content block marks where a template shows the post or page that inherits from it.
 
 use std::collections::HashSet;
 
@@ -87,6 +88,10 @@ pub enum Block {
     Columns {
         id: String,
         columns: Vec<Column>,
+    },
+    /// The slot in a template where the inheriting post's or page's own blocks go.
+    Content {
+        id: String,
     },
     /// A block type added by a plugin. `html` is what the plugin rendered when the block was last saved.
     Plugin {
@@ -196,6 +201,84 @@ fn check_columns(block: &Block) -> Result<(), BlockError> {
     Ok(())
 }
 
+/// Wrap `content` in a template: the content takes the place of the template's first content block, or
+/// follows the template's blocks when it has none.
+pub fn compose(template: Vec<Block>, content: Vec<Block>) -> Vec<Block> {
+    let mut content = Some(content);
+    let mut blocks = fill(template, &mut content);
+
+    blocks.extend(content.unwrap_or_default());
+
+    blocks
+}
+
+fn fill(template: Vec<Block>, content: &mut Option<Vec<Block>>) -> Vec<Block> {
+    let mut blocks = Vec::with_capacity(template.len());
+
+    for mut block in template {
+        if matches!(block, Block::Content { .. }) {
+            blocks.extend(content.take().unwrap_or_default());
+            continue;
+        }
+
+        // Both documents number their blocks independently, and the page needs every id to be unique.
+        let id = block.id_mut();
+        *id = format!("template-{id}");
+
+        if let Block::Columns { columns, .. } = &mut block {
+            for column in columns {
+                column.id = format!("template-{}", column.id);
+                column.blocks = fill(std::mem::take(&mut column.blocks), content);
+            }
+        }
+
+        blocks.push(block);
+    }
+
+    blocks
+}
+
+/// Drop the content blocks, which mean something only inside a template.
+pub fn without_slots(blocks: Vec<Block>) -> Vec<Block> {
+    blocks
+        .into_iter()
+        .filter(|block| !matches!(block, Block::Content { .. }))
+        .map(|block| match block {
+            Block::Columns { id, columns } => Block::Columns {
+                id,
+                columns: columns
+                    .into_iter()
+                    .map(|column| Column {
+                        id: column.id,
+                        blocks: without_slots(column.blocks),
+                    })
+                    .collect(),
+            },
+            block => block,
+        })
+        .collect()
+}
+
+impl Block {
+    fn id_mut(&mut self) -> &mut String {
+        match self {
+            Block::Paragraph { id, .. }
+            | Block::Heading { id, .. }
+            | Block::Image { id, .. }
+            | Block::Quote { id, .. }
+            | Block::List { id, .. }
+            | Block::Code { id, .. }
+            | Block::Embed { id, .. }
+            | Block::Html { id, .. }
+            | Block::Button { id, .. }
+            | Block::Separator { id }
+            | Block::Columns { id, .. }
+            | Block::Content { id }
+            | Block::Plugin { id, .. } => id,
+        }
+    }
+}
+
 fn sanitize_block(block: Block) -> Block {
     match block {
         Block::Paragraph { id, html } => Block::Paragraph {
@@ -263,6 +346,7 @@ fn sanitize_block(block: Block) -> Block {
             full_width,
         },
         Block::Separator { id } => Block::Separator { id },
+        Block::Content { id } => Block::Content { id },
         Block::Plugin {
             id,
             plugin,
@@ -517,7 +601,7 @@ pub fn plain_text(blocks: &[Block]) -> String {
                 .map(|column| plain_text(&column.blocks))
                 .collect::<Vec<_>>()
                 .join(" "),
-            Block::Embed { .. } | Block::Separator { .. } => continue,
+            Block::Embed { .. } | Block::Separator { .. } | Block::Content { .. } => continue,
         };
 
         if !piece.trim().is_empty() {
@@ -652,6 +736,69 @@ mod tests {
         let blocks = json!([{ "id": "c", "type": "columns", "columns": [{ "id": "a", "blocks": paragraphs }] }]);
 
         assert!(matches!(sanitize(blocks), Err(BlockError::TooMany)));
+    }
+
+    #[test]
+    fn a_template_wraps_content_where_its_content_block_sits() {
+        let paragraph = |id: &str| Block::Paragraph {
+            id: id.into(),
+            html: id.into(),
+        };
+        let slot = || Block::Content { id: "slot".into() };
+        let ids = |blocks: &[Block]| {
+            serde_json::to_value(blocks)
+                .expect("blocks")
+                .as_array()
+                .expect("list")
+                .iter()
+                .map(|block| block["id"].as_str().expect("id").to_owned())
+                .collect::<Vec<_>>()
+        };
+
+        let wrapped = compose(
+            vec![paragraph("b1"), slot(), paragraph("b2"), slot()],
+            vec![paragraph("b1")],
+        );
+        assert_eq!(ids(&wrapped), ["template-b1", "b1", "template-b2"]);
+
+        let appended = compose(vec![paragraph("b1")], vec![paragraph("b1")]);
+        assert_eq!(ids(&appended), ["template-b1", "b1"]);
+
+        let sidebar = compose(
+            vec![Block::Columns {
+                id: "c".into(),
+                columns: vec![
+                    Column {
+                        id: "main".into(),
+                        blocks: vec![slot()],
+                    },
+                    Column {
+                        id: "side".into(),
+                        blocks: vec![paragraph("b2")],
+                    },
+                ],
+            }],
+            vec![paragraph("b1")],
+        );
+        let Block::Columns { columns, .. } = &sidebar[0] else {
+            panic!("expected columns");
+        };
+        assert_eq!(ids(&columns[0].blocks), ["b1"]);
+        assert_eq!(ids(&columns[1].blocks), ["template-b2"]);
+        assert_eq!(sidebar.len(), 1);
+    }
+
+    #[test]
+    fn content_blocks_are_dropped_outside_templates() {
+        let blocks = sanitize(json!([
+            { "id": "s", "type": "content" },
+            { "id": "c", "type": "columns", "columns": [{ "id": "a", "blocks": [{ "id": "s2", "type": "content" }] }] },
+        ]))
+        .expect("valid blocks");
+
+        let blocks = without_slots(blocks);
+
+        assert!(matches!(&blocks[..], [Block::Columns { columns, .. }] if columns[0].blocks.is_empty()));
     }
 
     #[test]

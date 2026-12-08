@@ -36,6 +36,9 @@ export const blockTypes: BuiltinBlockType[] = [
     'separator',
 ];
 
+/** Templates also get the slot their inheriting posts and pages are placed in. */
+export const templateBlockTypes: BuiltinBlockType[] = [...blockTypes, 'content'];
+
 export const blockIcons: Record<BlockType, string> = {
     paragraph: '¶',
     heading: 'H',
@@ -48,6 +51,7 @@ export const blockIcons: Record<BlockType, string> = {
     embed: '▶',
     html: '#',
     separator: '—',
+    content: '⧈',
     plugin: '⧉',
 };
 
@@ -91,6 +95,7 @@ export function blankBlock(type: BuiltinBlockType, buttonText: string): Block {
         case 'button':
             return { type, id, text: buttonText, url: '', align: 'left', variant: 'primary', full_width: false };
         case 'separator':
+        case 'content':
             return { type, id };
         case 'columns':
             return {
@@ -276,6 +281,7 @@ export function BlockContent({
                 </div>
             );
         case 'separator':
+        case 'content':
             return <RenderedBlock block={block} />;
         case 'plugin':
             return <PluginContent block={block} type={pluginTypeOf(block, plugins)} onChange={onChange} />;
@@ -520,6 +526,8 @@ export function BlockSettings({
             );
         case 'separator':
             return <p className="text-xs text-slate-500">{t('editor.blocks.separator.hint')}</p>;
+        case 'content':
+            return <p className="text-xs text-slate-500">{t('editor.blocks.content.settings_hint')}</p>;
         case 'plugin': {
             const type = pluginTypeOf(block, plugins);
 

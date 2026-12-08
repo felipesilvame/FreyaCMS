@@ -4,6 +4,7 @@ use laravel::prelude::*;
 use serde::Serialize;
 use serde_json::json;
 
+use crate::actions::templates;
 use crate::http::seo;
 use crate::models::{Category, Comment, Post, PostKind, SiteSettings, User};
 use crate::support::trans;
@@ -68,7 +69,14 @@ pub async fn show(auth: Auth<User>, mut post: Post) -> laravel::Result<Page> {
 }
 
 /// Render a post or page in the public theme, with its approved comments and the form to add one.
-pub async fn render(post: Post, site: &SiteSettings, viewer: Option<&User>, preview: bool) -> laravel::Result<Page> {
+pub async fn render(
+    mut post: Post,
+    site: &SiteSettings,
+    viewer: Option<&User>,
+    preview: bool,
+) -> laravel::Result<Page> {
+    templates::inherit(&mut post).await?;
+
     let comments_open = site.comments_enabled && post.comments_enabled && post.is_live();
 
     let comments = if site.comments_enabled {
@@ -83,6 +91,7 @@ pub async fn render(post: Post, site: &SiteSettings, viewer: Option<&User>, prev
     };
 
     let can_comment = comments_open && (site.allow_guest_comments || viewer.is_some());
+    let comments_closed_notice = site.show_comments_closed && !comments_open && !preview;
 
     seo::post(
         site,
@@ -97,6 +106,7 @@ pub async fn render(post: Post, site: &SiteSettings, viewer: Option<&User>, prev
             comments,
             comments_open,
             can_comment,
+            comments_closed_notice,
             preview,
         },
     ))

@@ -125,6 +125,13 @@ export function RenderedBlock({ block }: { block: Block }) {
             );
         case 'separator':
             return <hr />;
+        case 'content':
+            // Only a template's own preview gets this far: the server fills the slot everywhere else.
+            return (
+                <div className="my-6 rounded-md border border-dashed border-site-border p-6 text-center text-sm text-site-muted">
+                    {t('editor.blocks.content.placeholder')}
+                </div>
+            );
         case 'plugin':
             // React hoists the stylesheet into <head> and loads each plugin's only once per page.
             return (

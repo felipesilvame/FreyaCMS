@@ -17,6 +17,7 @@ import type {
     PostKind,
     RequestedStatus,
     Tag,
+    TemplateChoice,
 } from '@/types';
 
 interface Props {
@@ -27,6 +28,7 @@ interface Props {
     can: { publish: boolean; delete: boolean };
     revisions_count: number;
     plugin_blocks: PluginBlockType[];
+    templates: TemplateChoice[];
 }
 
 interface FormData extends PageLayout {
@@ -43,6 +45,8 @@ interface FormData extends PageLayout {
     category_ids: number[];
     tags: string;
     menu_order: number;
+    is_template: boolean;
+    template_id: number | null;
 }
 
 function initialStatus(post: Post | null, canPublish: boolean): RequestedStatus {
@@ -51,7 +55,7 @@ function initialStatus(post: Post | null, canPublish: boolean): RequestedStatus 
     return post.status;
 }
 
-export default function Edit({ post, kind, categories, tags, can, revisions_count, plugin_blocks }: Props) {
+export default function Edit({ post, kind, categories, tags, can, revisions_count, plugin_blocks, templates }: Props) {
     const base = kind === 'page' ? '/admin/pages' : '/admin/posts';
     const { t, rich, formatDate } = useI18n();
     const [featured, setFeatured] = useState<Media | null>(post?.featured_media ?? null);
@@ -78,15 +82,22 @@ export default function Edit({ post, kind, categories, tags, can, revisions_coun
         show_footer: post?.show_footer ?? true,
         show_title: post?.show_title ?? true,
         content_width: post?.content_width ?? 'normal',
+        is_template: post?.is_template ?? false,
+        template_id: post?.template_id ?? null,
     });
 
     const { data, setData, errors, processing } = form;
+
+    // A page can't inherit from itself, and a template inherits from nothing.
+    const choices = templates.filter((template) => template.id !== post?.id);
+    const inherited = data.is_template ? undefined : choices.find((template) => template.id === data.template_id);
 
     const submit = (event: React.FormEvent) => {
         event.preventDefault();
 
         form.transform((values) => ({
             ...values,
+            template_id: inherited?.id ?? null,
             slug: values.slug || null,
             excerpt: values.excerpt || null,
             meta_title: values.meta_title || null,
@@ -188,8 +199,9 @@ export default function Edit({ post, kind, categories, tags, can, revisions_coun
                         pluginBlocks={plugin_blocks}
                         blocks={data.blocks}
                         onChange={(blocks) => setData('blocks', blocks)}
-                        layout={data}
+                        layout={inherited ?? data}
                         title={data.title}
+                        template={data.is_template}
                         inspector={inspector}
                     />
                     {blockErrors.length > 0 && (
@@ -419,7 +431,54 @@ export default function Edit({ post, kind, categories, tags, can, revisions_coun
                     </>
                 )}
 
-                {kind === 'page' && (
+                {(kind === 'page' || choices.length > 0) && (
+                    <Card title={t('posts.template.title')}>
+                        <div className="flex flex-col gap-3">
+                            {kind === 'page' && (
+                                <Checkbox
+                                    label={t('posts.template.is_template')}
+                                    description={t('posts.template.is_template_hint')}
+                                    checked={data.is_template}
+                                    onChange={(event) => setData('is_template', event.target.checked)}
+                                />
+                            )}
+                            {!data.is_template &&
+                                (choices.length > 0 ? (
+                                    <Field
+                                        label={t('posts.template.inherit')}
+                                        hint={t('posts.template.inherit_hint')}
+                                        error={errors.template_id}
+                                    >
+                                        <Select
+                                            value={inherited?.id ?? ''}
+                                            onChange={(event) =>
+                                                setData('template_id', Number(event.target.value) || null)
+                                            }
+                                        >
+                                            <option value="">{t('posts.template.none')}</option>
+                                            {choices.map((template) => (
+                                                <option key={template.id} value={template.id}>
+                                                    {template.title}
+                                                </option>
+                                            ))}
+                                        </Select>
+                                    </Field>
+                                ) : (
+                                    <p className="text-xs text-slate-500">{t('posts.template.no_templates')}</p>
+                                ))}
+                        </div>
+                    </Card>
+                )}
+
+                {kind === 'page' && inherited && (
+                    <Card title={t('posts.layout.title')}>
+                        <p className="text-xs text-slate-500">
+                            {t('posts.template.layout_inherited', { title: inherited.title })}
+                        </p>
+                    </Card>
+                )}
+
+                {kind === 'page' && !inherited && (
                     <Card title={t('posts.layout.title')}>
                         <div className="flex flex-col gap-3">
                             <Checkbox

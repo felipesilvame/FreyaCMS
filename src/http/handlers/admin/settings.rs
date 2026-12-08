@@ -21,6 +21,8 @@ pub struct UpdateSettings {
     #[serde(default)]
     pub allow_guest_comments: bool,
     #[serde(default)]
+    pub show_comments_closed: bool,
+    #[serde(default)]
     pub registration_enabled: bool,
     #[serde(default)]
     pub show_author: bool,
@@ -57,6 +59,7 @@ pub async fn update(
     settings.comments_enabled = input.comments_enabled;
     settings.comment_moderation = input.comment_moderation;
     settings.allow_guest_comments = input.allow_guest_comments;
+    settings.show_comments_closed = input.show_comments_closed;
     settings.registration_enabled = input.registration_enabled;
     settings.show_author = input.show_author;
     settings.front_page_id = input.front_page_id;

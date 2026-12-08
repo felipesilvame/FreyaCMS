@@ -238,6 +238,18 @@ const en = {
         no_featured_image: 'No featured image.',
         no_categories: 'No categories yet. <link>Create one</link>.',
         tags_hint: 'Separate tags with commas. New tags are created automatically.',
+        template: {
+            title: 'Template',
+            badge: 'Template',
+            is_template: 'Use this page as a template',
+            is_template_hint:
+                'Templates are never public. Add a Content block where the pages and posts that use it should appear.',
+            inherit: 'Inherit from',
+            inherit_hint: "Shows this content inside the template's blocks, with the template's layout.",
+            none: 'No template',
+            no_templates: 'No templates yet. Mark a page as a template to inherit from it.',
+            layout_inherited: 'The layout comes from the “:title” template.',
+        },
         page_attributes: 'Page attributes',
         layout: {
             title: 'Layout',
@@ -427,6 +439,9 @@ const en = {
         moderation: 'Hold comments for moderation',
         moderation_hint: "New comments wait for an editor's approval before they appear.",
         guest_comments: 'Allow comments from visitors who are not signed in',
+        show_comments_closed: 'Show “Comments are closed” where readers cannot comment',
+        show_comments_closed_hint:
+            'Works on its own: the notice appears on every post and page with comments closed, even while comments are turned off for the whole site.',
         membership: 'Membership',
         registration: 'Anyone can register',
         registration_hint: 'New accounts start as subscribers.',
@@ -562,6 +577,12 @@ const en = {
             button: { label: 'Button', hint: 'Call to action' },
             html: { label: 'HTML', hint: 'Custom markup' },
             separator: { label: 'Separator', hint: 'Horizontal rule' },
+            content: {
+                label: 'Content',
+                hint: 'Slot for the page or post',
+                placeholder: 'The page or post that uses this template appears here.',
+                settings_hint: 'Marks where a page or post that uses this template shows its own content.',
+            },
             columns: { label: 'Columns', hint: 'Blocks side by side' },
             plugin: { label: 'Plugin block', hint: 'Added by a plugin' },
         },
