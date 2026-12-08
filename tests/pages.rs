@@ -1,5 +1,5 @@
 use app::http::handlers::admin::pages;
-use app::models::{Post, PostStatus, SiteSettings, User};
+use app::models::{ContentWidth, Post, PostStatus, SiteSettings, User};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 
@@ -105,6 +105,141 @@ async fn editing_a_page_through_the_posts_routes_is_not_found(app: Application) 
         .assert_ok()
         .assert_inertia()
         .equals("kind", "page");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn pages_choose_their_layout_and_arrange_blocks_in_columns(app: Application) -> laravel::Result<()> {
+    let editor = User::factory().editor().create().await?;
+
+    let mut landing = page("Landing", "published");
+    landing["show_header"] = json!(false);
+    landing["show_navigation"] = json!(false);
+    landing["show_title"] = json!(false);
+    landing["content_width"] = json!("wide");
+    landing["blocks"] = json!([{
+        "id": "c1",
+        "type": "columns",
+        "columns": [
+            { "id": "left", "blocks": [{ "id": "h", "type": "heading", "level": 2, "text": "Hello" }] },
+            { "id": "right", "blocks": [{ "id": "p", "type": "paragraph", "html": "Side<script>x()</script>" }] },
+        ],
+    }]);
+
+    app.post("/admin/pages")
+        .acting_as(&editor)
+        .json(landing)
+        .await
+        .assert_redirect();
+
+    let page = Post::query()
+        .filter(Post::slug.eq("landing"))
+        .first()
+        .await?
+        .expect("page");
+    assert!(!page.show_header);
+    assert!(!page.show_navigation);
+    assert!(page.show_footer);
+    assert!(!page.show_title);
+    assert_eq!(page.content_width, ContentWidth::Wide);
+    assert_eq!(page.blocks[0]["columns"][1]["blocks"][0]["html"], "Side");
+    assert_eq!(page.excerpt.as_deref(), Some("Hello Side"));
+
+    app.get("/landing")
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("Site/Post")
+        .equals("post.show_header", false)
+        .equals("post.content_width", "wide")
+        .has_count("post.blocks.0.columns", 2);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn pages_show_every_part_of_the_layout_unless_told_otherwise(app: Application) -> laravel::Result<()> {
+    let editor = User::factory().editor().create().await?;
+
+    app.post("/admin/pages")
+        .acting_as(&editor)
+        .json(page("Plain", "draft"))
+        .await
+        .assert_redirect();
+
+    let page = Post::query()
+        .filter(Post::slug.eq("plain"))
+        .first()
+        .await?
+        .expect("page");
+    assert!(page.show_header && page.show_navigation && page.show_footer && page.show_title);
+    assert_eq!(page.content_width, ContentWidth::Normal);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn columns_cannot_nest_or_exceed_three(app: Application) -> laravel::Result<()> {
+    let editor = User::factory().editor().create().await?;
+    let column = json!({ "id": "c", "blocks": [] });
+
+    let mut four = page("Four", "draft");
+    four["blocks"] = json!([{ "id": "c1", "type": "columns", "columns": [column, column, column, column] }]);
+
+    app.post("/admin/pages")
+        .acting_as(&editor)
+        .json(four)
+        .await
+        .assert_unprocessable()
+        .assert_invalid(&["blocks"]);
+
+    let mut nested = page("Nested", "draft");
+    nested["blocks"] = json!([{
+        "id": "c1",
+        "type": "columns",
+        "columns": [{ "id": "a", "blocks": [{ "id": "c2", "type": "columns", "columns": [column] }] }],
+    }]);
+
+    app.post("/admin/pages")
+        .acting_as(&editor)
+        .json(nested)
+        .await
+        .assert_unprocessable()
+        .assert_invalid(&["blocks"]);
+
+    assert_eq!(Post::query().count().await?, 0);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn blocks_left_empty_in_the_editor_still_save(app: Application) -> laravel::Result<()> {
+    let editor = User::factory().editor().create().await?;
+
+    let mut draft = page("Draft", "draft");
+    draft["blocks"] = json!([{
+        "id": "c1",
+        "type": "columns",
+        "columns": [
+            { "id": "a", "blocks": [{ "id": "p", "type": "paragraph", "html": "" }] },
+            { "id": "b", "blocks": [{ "id": "l", "type": "list", "ordered": false, "items": [""] }] },
+        ],
+    }]);
+
+    app.post("/admin/pages")
+        .acting_as(&editor)
+        .json(draft)
+        .await
+        .assert_redirect();
+
+    let page = Post::query()
+        .filter(Post::slug.eq("draft"))
+        .first()
+        .await?
+        .expect("page");
+    assert_eq!(page.blocks[0]["columns"][0]["blocks"][0]["html"], "");
+    assert_eq!(page.blocks[0]["columns"][1]["blocks"][0]["items"][0], "");
 
     Ok(())
 }

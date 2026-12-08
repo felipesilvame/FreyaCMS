@@ -1,64 +1,76 @@
 //! The block editor's document model. Content is stored as a JSON list of blocks, and every
 //! block is validated and sanitized here before it reaches the database or a visitor's browser.
+//! A columns block lays out its own lists of blocks side by side, one level deep.
 
 use std::collections::HashSet;
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
 pub const MAX_BLOCKS: usize = 500;
+pub const MAX_COLUMNS: usize = 3;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Block {
     Paragraph {
         id: String,
+        #[serde(default, deserialize_with = "text")]
         html: String,
     },
     Heading {
         id: String,
         level: u8,
+        #[serde(default, deserialize_with = "text")]
         text: String,
     },
     Image {
         id: String,
         #[serde(default)]
         media_id: Option<u64>,
+        #[serde(default, deserialize_with = "text")]
         url: String,
-        #[serde(default)]
+        #[serde(default, deserialize_with = "text")]
         alt: String,
-        #[serde(default)]
+        #[serde(default, deserialize_with = "text")]
         caption: String,
     },
     Quote {
         id: String,
+        #[serde(default, deserialize_with = "text")]
         text: String,
-        #[serde(default)]
+        #[serde(default, deserialize_with = "text")]
         cite: String,
     },
     List {
         id: String,
         #[serde(default)]
         ordered: bool,
+        #[serde(deserialize_with = "texts")]
         items: Vec<String>,
     },
     Code {
         id: String,
-        #[serde(default)]
+        #[serde(default, deserialize_with = "text")]
         language: String,
+        #[serde(default, deserialize_with = "text")]
         code: String,
     },
     Embed {
         id: String,
+        #[serde(default, deserialize_with = "text")]
         url: String,
     },
     Html {
         id: String,
+        #[serde(default, deserialize_with = "text")]
         html: String,
     },
     Button {
         id: String,
+        #[serde(default, deserialize_with = "text")]
         text: String,
+        #[serde(default, deserialize_with = "text")]
         url: String,
         #[serde(default)]
         align: ButtonAlign,
@@ -70,6 +82,27 @@ pub enum Block {
     Separator {
         id: String,
     },
+    Columns {
+        id: String,
+        columns: Vec<Column>,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Column {
+    pub id: String,
+    #[serde(default)]
+    pub blocks: Vec<Block>,
+}
+
+// The request middleware turns empty strings into `null`, but a block with an empty field is still a valid block...
+fn text<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
+    Ok(Option::<String>::deserialize(deserializer)?.unwrap_or_default())
+}
+
+fn texts<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<String>, D::Error> {
+    let items = Vec::<Option<String>>::deserialize(deserializer)?;
+    Ok(items.into_iter().map(Option::unwrap_or_default).collect())
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -97,17 +130,56 @@ pub enum BlockError {
     Malformed(#[from] serde_json::Error),
     #[error("A post can hold at most {MAX_BLOCKS} blocks.")]
     TooMany,
+    #[error("A columns block holds between 1 and {MAX_COLUMNS} columns.")]
+    ColumnCount,
+    #[error("Columns can't be placed inside other columns.")]
+    NestedColumns,
 }
 
 /// Parse untrusted block JSON, dropping markup and URLs that could run scripts.
 pub fn sanitize(blocks: Value) -> Result<Vec<Block>, BlockError> {
     let blocks: Vec<Block> = serde_json::from_value(blocks)?;
 
-    if blocks.len() > MAX_BLOCKS {
+    if count(&blocks) > MAX_BLOCKS {
         return Err(BlockError::TooMany);
     }
 
+    for block in &blocks {
+        check_columns(block)?;
+    }
+
     Ok(blocks.into_iter().map(sanitize_block).collect())
+}
+
+fn count(blocks: &[Block]) -> usize {
+    blocks
+        .iter()
+        .map(|block| match block {
+            Block::Columns { columns, .. } => 1 + columns.iter().map(|column| count(&column.blocks)).sum::<usize>(),
+            _ => 1,
+        })
+        .sum()
+}
+
+fn check_columns(block: &Block) -> Result<(), BlockError> {
+    let Block::Columns { columns, .. } = block else {
+        return Ok(());
+    };
+
+    if columns.is_empty() || columns.len() > MAX_COLUMNS {
+        return Err(BlockError::ColumnCount);
+    }
+
+    let nested = columns
+        .iter()
+        .flat_map(|column| &column.blocks)
+        .any(|block| matches!(block, Block::Columns { .. }));
+
+    if nested {
+        return Err(BlockError::NestedColumns);
+    }
+
+    Ok(())
 }
 
 fn sanitize_block(block: Block) -> Block {
@@ -177,6 +249,16 @@ fn sanitize_block(block: Block) -> Block {
             full_width,
         },
         Block::Separator { id } => Block::Separator { id },
+        Block::Columns { id, columns } => Block::Columns {
+            id,
+            columns: columns
+                .into_iter()
+                .map(|column| Column {
+                    id: column.id,
+                    blocks: column.blocks.into_iter().map(sanitize_block).collect(),
+                })
+                .collect(),
+        },
     }
 }
 
@@ -351,6 +433,11 @@ pub fn plain_text(blocks: &[Block]) -> String {
             Block::List { items, .. } => items.iter().map(|item| strip_tags(item)).collect::<Vec<_>>().join(" "),
             Block::Image { caption, .. } => strip_tags(caption),
             Block::Code { code, .. } => code.clone(),
+            Block::Columns { columns, .. } => columns
+                .iter()
+                .map(|column| plain_text(&column.blocks))
+                .collect::<Vec<_>>()
+                .join(" "),
             Block::Embed { .. } | Block::Separator { .. } => continue,
         };
 
@@ -394,6 +481,8 @@ fn strip_tags(html: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
     use super::*;
 
     #[test]
@@ -432,6 +521,58 @@ mod tests {
         }];
 
         assert_eq!(plain_text(&blocks), "One Two words a b");
+    }
+
+    #[test]
+    fn blocks_inside_columns_are_sanitized_and_searchable() {
+        let blocks = sanitize(json!([{
+            "id": "c1",
+            "type": "columns",
+            "columns": [
+                { "id": "l", "blocks": [{ "id": "p1", "type": "paragraph", "html": "Left<script>x()</script>" }] },
+                { "id": "r", "blocks": [{ "id": "b1", "type": "button", "text": "Go", "url": "javascript:x()" }] },
+            ],
+        }]))
+        .expect("valid columns");
+
+        let Block::Columns { columns, .. } = &blocks[0] else {
+            panic!("expected columns");
+        };
+        assert_eq!(
+            columns[0].blocks[0],
+            Block::Paragraph {
+                id: "p1".into(),
+                html: "Left".into()
+            }
+        );
+        assert!(matches!(&columns[1].blocks[0], Block::Button { url, .. } if url.is_empty()));
+        assert_eq!(plain_text(&blocks), "Left Go");
+    }
+
+    #[test]
+    fn columns_hold_one_to_three_columns_and_never_nest() {
+        let column = |blocks: Value| json!({ "id": "col", "blocks": blocks });
+        let columns = |columns: Vec<Value>| json!([{ "id": "c", "type": "columns", "columns": columns }]);
+
+        assert!(matches!(sanitize(columns(vec![])), Err(BlockError::ColumnCount)));
+        assert!(matches!(
+            sanitize(columns(vec![column(json!([])); 4])),
+            Err(BlockError::ColumnCount)
+        ));
+        assert!(sanitize(columns(vec![column(json!([])); 3])).is_ok());
+
+        let nested = columns(vec![column(json!([{ "id": "n", "type": "columns", "columns": [] }]))]);
+        assert!(matches!(sanitize(nested), Err(BlockError::NestedColumns)));
+    }
+
+    #[test]
+    fn nested_blocks_count_toward_the_limit() {
+        let paragraphs: Vec<Value> = (0..MAX_BLOCKS)
+            .map(|i| json!({ "id": format!("p{i}"), "type": "paragraph", "html": "x" }))
+            .collect();
+        let blocks = json!([{ "id": "c", "type": "columns", "columns": [{ "id": "a", "blocks": paragraphs }] }]);
+
+        assert!(matches!(sanitize(blocks), Err(BlockError::TooMany)));
     }
 
     #[test]

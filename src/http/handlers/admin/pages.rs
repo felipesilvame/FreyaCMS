@@ -6,7 +6,7 @@ use serde_json::json;
 
 use crate::actions::posts::{self as workflow, RequestedStatus};
 use crate::http::handlers::admin::posts::{PostFilters, listing, status_counts, unique_slug};
-use crate::models::{Media, Post, PostKind, PostPolicy, User};
+use crate::models::{ContentWidth, Media, Post, PostKind, PostPolicy, User};
 use crate::support::trans;
 
 #[laravel::input(fills = Post)]
@@ -32,6 +32,16 @@ pub struct PageInput {
     #[serde(default)]
     #[validate(min_value(0), max_value(9999))]
     pub menu_order: i32,
+    #[serde(default = "shown")]
+    pub show_header: bool,
+    #[serde(default = "shown")]
+    pub show_navigation: bool,
+    #[serde(default = "shown")]
+    pub show_footer: bool,
+    #[serde(default = "shown")]
+    pub show_title: bool,
+    #[serde(default)]
+    pub content_width: ContentWidth,
     #[fill(skip)]
     pub status: RequestedStatus,
     #[fill(skip)]
@@ -167,4 +177,8 @@ pub async fn destroy(Authenticated(user): Authenticated<User>, post: Post) -> la
     inertia::flash("toast", trans("Page deleted permanently."))?;
 
     Ok(redirect!(index))
+}
+
+fn shown() -> bool {
+    true
 }

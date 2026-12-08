@@ -11,7 +11,8 @@ A WordPress-style content management system built with [Laravel for Rust](https:
 
 ## Features
 
-- **Posts and pages** written in a block editor. Saved HTML is sanitized on the server.
+- **Posts and pages** written in a visual block editor: drag blocks onto a live canvas, lay them out in 1 to 3 columns, edit text in place, and preview at desktop, tablet and mobile widths. Saved HTML is sanitized on the server.
+- **Page layouts:** each page can hide the site header, navigation, footer or its title, and pick a normal, wide or full-width content area.
 - **Publishing workflow:** draft, pending review, scheduled, published and trash, with preview.
 - **Revisions:** the last 25 versions of each post are kept, and you can restore any of them.
 - **Taxonomies:** categories and tags, each with its own archive page.

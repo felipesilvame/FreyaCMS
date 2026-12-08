@@ -235,6 +235,8 @@
         "The :attribute field must be at least :min kilobytes.": "El campo :attribute debe pesar al menos :min kilobytes.",
         "The :attribute field must not be greater than :max kilobytes.": "El campo :attribute no debe pesar más de :max kilobytes.",
         "The :attribute field is invalid.": "El campo :attribute no es válido.",
-        "A post can hold at most :max blocks.": "Una entrada puede tener como máximo :max bloques."
+        "A post can hold at most :max blocks.": "Una entrada puede tener como máximo :max bloques.",
+        "A columns block holds between 1 and 3 columns.": "Un bloque de columnas tiene entre 1 y 3 columnas.",
+        "Columns can't be placed inside other columns.": "Las columnas no se pueden colocar dentro de otras columnas."
     }
 }
