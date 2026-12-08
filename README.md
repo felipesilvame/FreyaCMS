@@ -1,4 +1,4 @@
-# Felipe CMS
+# FreyaCMS
 
 A WordPress-style content management system built with [Laravel for Rust](https://laravel.com/rust/docs), with an Inertia + React + TypeScript + Tailwind admin panel and public site.
 
@@ -13,6 +13,10 @@ A WordPress-style content management system built with [Laravel for Rust](https:
 
 - **Posts and pages** written in a visual block editor: drag blocks onto a live canvas, lay them out in 1 to 3 columns, edit text in place, and preview at desktop, tablet and mobile widths. Saved HTML is sanitized on the server.
 - **Page layouts:** each page can hide the site header, navigation, footer or its title, and pick a normal, wide or full-width content area.
+- **Front page:** choose any published page as the site's home page from the settings.
+- **Error pages:** choose separately whether 4xx and 5xx error pages show the site header, navigation and footer.
+- **Languages:** the admin and the public site are available in English and Spanish. Visitors get their browser's language until they pick one with the language switcher.
+- **Plugins:** add block types and hooks with sandboxed WebAssembly modules, installed from the admin. See [Plugins](#plugins).
 - **Publishing workflow:** draft, pending review, scheduled, published and trash, with preview.
 - **Revisions:** the last 25 versions of each post are kept, and you can restore any of them.
 - **Taxonomies:** categories and tags, each with its own archive page.
@@ -87,9 +91,24 @@ cargo build --release           # produces target/release/portfolio
 
 The `deploy/` folder contains systemd units for the web server and the queue worker, an nginx reverse-proxy config, and a crontab entry. Scheduled posts are only published if `schedule:run` runs every minute, so install the crontab entry from `deploy/schedule.cron`.
 
+## Visual block editor
+
+Posts and pages are built from blocks in the admin editor. Drag blocks onto the canvas to reorder them, or pick one from the inserter.
+
+- **Block types:** paragraph (with inline formatting, headings, lists and quotes), heading, image, list, quote, columns, button, code, YouTube or Vimeo embed, raw HTML, separator, and any blocks added by plugins.
+- **Columns:** lay out blocks side by side in one to three columns. Columns can't be nested.
+- **Preview:** check the page at desktop, tablet (768px) and mobile (390px) widths before publishing.
+- **Limits and safety:** a post holds up to 500 blocks. Every block is sanitized on the server, so scripts, event handlers and unsafe links are removed whatever the browser sends.
+
 ## Plugins
 
-Plugins add block types and hooks without rebuilding the CMS. They are sandboxed WebAssembly modules, installed from **Plugins** in the admin by upload or from GitHub. To try one, upload `plugins-src/callout/dist/callout-1.0.0.zip`. See [`docs/plugins.md`](docs/plugins.md) to manage and write plugins.
+Plugins add block types and hooks without rebuilding the CMS. Each one is a WebAssembly module (`plugin.wasm`) and a manifest (`plugin.toml`), run by [Extism](https://extism.org) in a sandbox with capped memory and time, no file system and no database.
+
+- **Install** from **Plugins** in the admin, by uploading a `.zip` or `.tar.gz`, or by entering a public GitHub repository. A plugin is installed turned off, and you approve its permissions before turning it on.
+- **Capabilities:** add block types to the editor, check or change a post before it is saved, react to published posts, comments and uploads, offer a settings form, and, with approval, call external APIs on listed hosts or keep data between calls.
+- **Updates and rollback:** an update that asks for new permissions is turned off until you approve it, and the last replaced version can be restored.
+
+To try the example, upload `plugins-src/callout/dist/callout-1.0.0.zip`. See [`docs/plugins.md`](docs/plugins.md) to manage and write plugins.
 
 ## Documentation
 
