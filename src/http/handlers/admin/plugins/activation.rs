@@ -2,8 +2,8 @@ use laravel::inertia;
 use laravel::model::update;
 use laravel::prelude::*;
 
+use crate::actions;
 use crate::http::handlers::admin::plugins;
-use crate::jobs::RerenderPluginBlocks;
 use crate::models::{Plugin, SitePolicy, User};
 use crate::support::trans;
 
@@ -11,14 +11,7 @@ use crate::support::trans;
 pub async fn store(Authenticated(user): Authenticated<User>, mut plugin: Plugin) -> laravel::Result<Redirect> {
     user.authorize(SitePolicy::manage_plugins, ()).await?;
 
-    let approved_permissions = plugin.manifest.permissions.clone();
-    update!(plugin {
-        enabled: true,
-        approved_permissions
-    })
-    .await?;
-
-    RerenderPluginBlocks { plugin_id: plugin.id }.dispatch().await?;
+    actions::plugins::turn_on(&mut plugin).await?;
 
     inertia::flash("toast", trans("Plugin turned on."))?;
 

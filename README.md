@@ -104,7 +104,7 @@ Posts and pages are built from blocks in the admin editor. Drag blocks onto the 
 
 Plugins add block types and hooks without rebuilding the CMS. Each one is a WebAssembly module (`plugin.wasm`) and a manifest (`plugin.toml`), run by [Extism](https://extism.org) in a sandbox with capped memory and time, no file system and no database.
 
-- **Install** from **Plugins** in the admin, by uploading a `.zip` or `.tar.gz`, or by entering a public GitHub repository. A plugin is installed turned off, and you approve its permissions before turning it on.
+- **Install** from **Plugins** in the admin, by uploading a `.zip` or `.tar.gz`, or by entering a public GitHub repository. A plugin is installed turned off, and you approve its permissions before turning it on. From a shell, `plugin:install <archive or owner/name>` does the same, and `--enable` turns it on.
 - **Capabilities:** add block types to the editor, check or change a post before it is saved, react to published posts, comments and uploads, offer a settings form, and, with approval, call external APIs on listed hosts or keep data between calls.
 - **Updates and rollback:** an update that asks for new permissions is turned off until you approve it, and the last replaced version can be restored.
 

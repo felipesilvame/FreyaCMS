@@ -30,6 +30,25 @@ Administrators manage plugins under **Plugins** in the admin sidebar.
 A plugin can also be dropped into the `plugins/` folder on the server as `plugins/<slug>/`. It appears in
 the list turned off the next time the Plugins screen is opened.
 
+**From the command line.** `plugin:install` installs or updates a plugin without opening the admin, which
+suits deploy scripts and servers you reach over SSH. It runs the same validation as the Plugins screen.
+
+```bash
+./target/release/portfolio plugin:install plugins-src/callout/dist/callout-1.0.0.zip   # an archive on the server
+./target/release/portfolio plugin:install owner/name                                   # latest GitHub release
+./target/release/portfolio plugin:install owner/name --tag v1.2.0 --enable             # a tag, turned on
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `source` | A `.zip` or `.tar.gz` file on the server, or a GitHub repository as `owner/name` or its URL. |
+| `--tag` | The GitHub release or tag to install instead of the latest release. |
+| `--enable` | Turn the plugin on, approving every permission its manifest asks for. The command lists what it approved. |
+
+Without `--enable` a new plugin is left turned off, as in the admin. Running the command for a plugin that is
+already installed updates it when the version is higher and fails otherwise. It exits with `1` and the
+reason when the package is refused, and nothing is installed.
+
 **Installing from GitHub** downloads the latest release (or the tag you name) of a public repository. If the
 release has a `.zip` or `.tar.gz` asset, that is the package. Otherwise FreyaCMS reads `plugin.toml`,
 `plugin.wasm` and the optional files from the root of the repository at that tag, so the built
@@ -255,8 +274,9 @@ Site owners then install it with `owner/name`.
 | Manifest, archive checks, CSS scoping, the sandbox | `src/support/plugins/` |
 | Rendering, hooks, events, field cleaning | `src/actions/plugins/mod.rs`, `fields.rs` |
 | Install, update, roll back, GitHub download, folder discovery | `src/actions/plugins/install.rs` |
+| The `plugin:install` command | `src/console/plugin_install.rs` |
 | The `plugin` block variant and its sanitizer | `src/actions/blocks.rs` |
 | Queued event delivery and re-rendering after updates | `src/jobs/` |
 | Admin screens and the preview endpoint | `src/http/handlers/admin/plugins/`, `resources/js/pages/Admin/Plugins/` |
 | Editor support | `resources/js/components/editor/blocks.tsx`, `PluginFields.tsx` |
-| Tests, with a deliberately misbehaving plugin | `tests/plugins.rs`, `tests/fixtures/plugins/` |
+| Tests, with a deliberately misbehaving plugin | `tests/plugins.rs`, `tests/plugin_install.rs`, `tests/fixtures/plugins/` |

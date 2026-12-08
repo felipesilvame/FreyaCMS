@@ -464,7 +464,8 @@ fn refused(message: impl Into<String>) -> laravel::Error {
     rejected("plugin", message)
 }
 
-fn describe(error: &laravel::Error) -> String {
+/// The reason a package was refused, as plain text for logs and the console.
+pub fn describe(error: &laravel::Error) -> String {
     match error.downcast_ref::<laravel::validation::InvalidInput>() {
         Some(invalid) => invalid
             .errors()

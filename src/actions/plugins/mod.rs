@@ -7,13 +7,13 @@ pub mod install;
 use std::collections::{BTreeMap, HashMap};
 use std::time::Duration;
 
-use laravel::model::row;
+use laravel::model::{row, update};
 use laravel::storage;
 use laravel::validation::InvalidInput;
 use serde_json::{Value, json};
 
 use crate::actions::blocks::{self, Block};
-use crate::jobs::RunPluginEvent;
+use crate::jobs::{RerenderPluginBlocks, RunPluginEvent};
 use crate::models::{Plugin, PluginDatum};
 use crate::support::plugins::{PluginEvent, RuntimeError, Sandbox, Storage, runtime};
 use crate::support::trans;
@@ -30,6 +30,20 @@ pub async fn enabled() -> laravel::Result<Vec<Plugin>> {
         .order_by(Plugin::id)
         .get()
         .await
+}
+
+/// Turn the plugin on. Doing so approves the permissions its manifest asks for.
+pub async fn turn_on(plugin: &mut Plugin) -> laravel::Result<()> {
+    let approved_permissions = plugin.manifest.permissions.clone();
+    update!(plugin {
+        enabled: true,
+        approved_permissions
+    })
+    .await?;
+
+    RerenderPluginBlocks { plugin_id: plugin.id }.dispatch().await?;
+
+    Ok(())
 }
 
 /// Every block type the enabled plugins add, as the editor's add-block menu and forms need them.
