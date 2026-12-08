@@ -83,8 +83,10 @@ export default function Error({ error }: Props) {
     // A failure while resolving shared props (the database being down, say) leaves them out; the
     // page then stands alone in the default theme rather than failing a second time.
     if (site && menus && auth) {
+        const chrome = error.status >= 500 ? site.error_pages?.server : site.error_pages?.client;
+
         return (
-            <SiteLayout>
+            <SiteLayout chrome={chrome}>
                 <Notice error={error} />
             </SiteLayout>
         );

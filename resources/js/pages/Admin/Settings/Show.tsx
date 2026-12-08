@@ -2,10 +2,10 @@ import { useForm, usePage } from '@inertiajs/react';
 import { Button, Card, Checkbox, Field, Input, PageHeader, Select } from '@/components/ui';
 import { useI18n } from '@/i18n';
 import AdminLayout from '@/layouts/AdminLayout';
-import type { PostStatus, SharedProps } from '@/types';
+import type { SharedProps } from '@/types';
 
 interface Props {
-    pages: { id: number; title: string; status: PostStatus }[];
+    pages: { id: number; title: string; slug: string }[];
 }
 
 export default function Show({ pages }: Props) {
@@ -72,8 +72,7 @@ export default function Show({ pages }: Props) {
                             <option value="">{t('settings.latest_posts')}</option>
                             {pages.map((page) => (
                                 <option key={page.id} value={page.id}>
-                                    {page.title}
-                                    {page.status !== 'published' ? ` (${t(`status.${page.status}`)})` : ''}
+                                    {page.title} (/{page.slug})
                                 </option>
                             ))}
                         </Select>

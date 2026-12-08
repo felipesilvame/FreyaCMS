@@ -2,7 +2,7 @@ use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use serde_json::json;
 
-use crate::models::{SitePolicy, SiteSettings, THEMES, User};
+use crate::models::{ErrorPages, PageChrome, SitePolicy, SiteSettings, THEMES, User};
 use crate::support::trans;
 
 #[laravel::input]
@@ -16,6 +16,33 @@ pub struct UpdateTheme {
     pub font: String,
     #[validate(max_length(500))]
     pub footer_text: Option<String>,
+    pub error_pages: Option<ErrorPagesInput>,
+}
+
+#[laravel::input]
+pub struct ErrorPagesInput {
+    pub client: PageChromeInput,
+    pub server: PageChromeInput,
+}
+
+#[laravel::input]
+pub struct PageChromeInput {
+    #[serde(default)]
+    pub show_header: bool,
+    #[serde(default)]
+    pub show_navigation: bool,
+    #[serde(default)]
+    pub show_footer: bool,
+}
+
+impl From<PageChromeInput> for PageChrome {
+    fn from(input: PageChromeInput) -> Self {
+        Self {
+            show_header: input.show_header,
+            show_navigation: input.show_navigation,
+            show_footer: input.show_footer,
+        }
+    }
 }
 
 pub async fn show(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
@@ -42,6 +69,13 @@ pub async fn update(
     settings.accent_color = input.accent_color;
     settings.font = input.font;
     settings.footer_text = input.footer_text.unwrap_or_default();
+
+    if let Some(error_pages) = input.error_pages {
+        settings.error_pages = ErrorPages {
+            client: error_pages.client.into(),
+            server: error_pages.server.into(),
+        };
+    }
 
     settings.save().await?;
 
