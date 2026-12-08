@@ -357,6 +357,16 @@ const en = {
             failed: 'The edit failed.',
             applying: 'Applying…',
             apply: 'Apply edits',
+            transform: 'Rotate and flip',
+            aspect: 'Aspect ratio',
+            free: 'Free',
+            original: 'Original',
+            crop_area: 'Crop area, :width by :height pixels. Use the arrow keys to move it.',
+            crop_hint:
+                'Drag the corners and edges to crop, or drag inside the frame to move it. Arrow keys nudge it; hold Shift for bigger steps.',
+            result: 'Result',
+            reset_all: 'Reset all',
+            bad_size: 'Each side must be between 1 and 8000 pixels.',
         },
     },
 

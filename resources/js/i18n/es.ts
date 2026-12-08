@@ -352,6 +352,16 @@ const es: Messages = {
             failed: 'No se ha podido aplicar la edición.',
             applying: 'Aplicando…',
             apply: 'Aplicar cambios',
+            transform: 'Girar y voltear',
+            aspect: 'Relación de aspecto',
+            free: 'Libre',
+            original: 'Original',
+            crop_area: 'Área de recorte, :width por :height píxeles. Usa las flechas para moverla.',
+            crop_hint:
+                'Arrastra las esquinas y los bordes para recortar, o arrastra dentro del marco para moverlo. Las flechas lo desplazan; mantén Mayús para pasos más grandes.',
+            result: 'Resultado',
+            reset_all: 'Restablecer todo',
+            bad_size: 'Cada lado debe medir entre 1 y 8000 píxeles.',
         },
     },
 
