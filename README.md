@@ -73,6 +73,8 @@ resources/js/pages/     Inertia pages: Site/, Admin/, Auth/
 tests/                  feature tests
 deploy/                 systemd units, nginx config and the scheduler crontab
 docs/                   architecture guide written for Laravel PHP developers
+plugins/                installed plugins (site data, not tracked)
+plugins-src/            source of the example Callout plugin and its build script
 ```
 
 ## Deployment
@@ -84,6 +86,10 @@ cargo build --release           # produces target/release/portfolio
 ```
 
 The `deploy/` folder contains systemd units for the web server and the queue worker, an nginx reverse-proxy config, and a crontab entry. Scheduled posts are only published if `schedule:run` runs every minute, so install the crontab entry from `deploy/schedule.cron`.
+
+## Plugins
+
+Plugins add block types and hooks without rebuilding the CMS. They are sandboxed WebAssembly modules, installed from **Plugins** in the admin by upload or from GitHub. To try one, upload `plugins-src/callout/dist/callout-1.0.0.zip`. See [`docs/plugins.md`](docs/plugins.md) to manage and write plugins.
 
 ## Documentation
 

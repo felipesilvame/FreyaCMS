@@ -5,11 +5,11 @@ use laravel::prelude::*;
 use laravel::routing::{Action, resource};
 
 use crate::http::handlers::admin::{
-    categories as admin_categories, comments as admin_comments, dashboard, media, menus, pages as admin_pages, posts,
-    profile, settings, tags as admin_tags, theme, users,
+    categories as admin_categories, comments as admin_comments, dashboard, media, menus, pages as admin_pages,
+    plugins as admin_plugins, posts, profile, settings, tags as admin_tags, theme, users,
 };
 use crate::http::handlers::auth::{login, register};
-use crate::http::handlers::{blog, categories, comments, feed, home, locale, pages, sitemap, tags};
+use crate::http::handlers::{blog, categories, comments, feed, home, locale, pages, plugins, sitemap, tags};
 
 pub fn routes(route: &mut Router) {
     route.get("/", home::show);
@@ -23,6 +23,8 @@ pub fn routes(route: &mut Router) {
     route.get("/feed", feed::show);
     route.get("/sitemap.xml", sitemap::show);
     route.put("/locale", locale::update);
+    route.get("/plugins/{plugin}/style.css", plugins::style::show);
+    route.get("/plugins/{plugin}/icon.svg", plugins::icon::show);
 
     route.middleware(RedirectIfAuthenticated).group(|route| {
         route.get("/login", login::create);
@@ -85,6 +87,25 @@ pub fn routes(route: &mut Router) {
                 route.get("/", admin_comments::index);
                 route.put("/{comment}", admin_comments::update);
                 route.delete("/{comment}", admin_comments::destroy);
+            });
+
+            route.prefix("/plugins").group(|route| {
+                route.get("/", admin_plugins::index);
+                route
+                    .post("/", admin_plugins::store)
+                    .middleware(LimitUploads::megabytes(25));
+                route
+                    .put("/{plugin}", admin_plugins::update)
+                    .middleware(LimitUploads::megabytes(25));
+                route.delete("/{plugin}", admin_plugins::destroy);
+                route.post("/{plugin}/activation", admin_plugins::activation::store);
+                route.delete("/{plugin}/activation", admin_plugins::activation::destroy);
+                route.post("/{plugin}/rollback", admin_plugins::rollback::store);
+                route.get("/{plugin}/settings", admin_plugins::settings::edit);
+                route.put("/{plugin}/settings", admin_plugins::settings::update);
+                route
+                    .post("/{plugin}/preview", admin_plugins::preview::store)
+                    .middleware(Throttle::per_minute(240).bucket("plugin-preview"));
             });
 
             resource!(menus).except([Action::Create, Action::Show, Action::Edit]);

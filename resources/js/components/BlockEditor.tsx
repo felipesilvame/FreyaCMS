@@ -15,7 +15,16 @@ import { usePage } from '@inertiajs/react';
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import BlockRenderer, { columnGrid } from '@/components/BlockRenderer';
-import { BlockContent, BlockSettings, blankBlock, blockIcons, blockTypes } from '@/components/editor/blocks';
+import {
+    BlockContent,
+    BlockSettings,
+    blankBlock,
+    blankPluginBlock,
+    blockIcons,
+    blockTypes,
+    pluginTypeOf,
+} from '@/components/editor/blocks';
+import type { BuiltinBlockType } from '@/components/editor/blocks';
 import {
     type Location,
     ROOT,
@@ -33,7 +42,7 @@ import { Button } from '@/components/ui';
 import { useI18n } from '@/i18n';
 import { siteFonts } from '@/layouts/SiteLayout';
 import { cn, contentWidth, mediaUrl } from '@/lib/utils';
-import type { Block, BlockType, ColumnsBlock, Media, PageLayout, SharedProps } from '@/types';
+import type { Block, ColumnsBlock, Media, PageLayout, PluginBlockType, SharedProps } from '@/types';
 
 type Device = 'desktop' | 'tablet' | 'mobile';
 type Mode = 'edit' | 'preview';
@@ -44,7 +53,10 @@ const deviceWidths: Record<Device, string> = {
     mobile: '390px',
 };
 
-type DragItem = { kind: 'new'; type: BlockType } | { kind: 'block'; id: string };
+/** What the inserter adds: one of the built-in block types, or a block type a plugin offers. */
+type NewBlock = BuiltinBlockType | PluginBlockType;
+
+type DragItem = { kind: 'new'; type: NewBlock } | { kind: 'block'; id: string };
 type DropData = { kind: 'block'; id: string } | { kind: 'container'; container: string };
 
 interface Target {
@@ -60,7 +72,9 @@ interface EditorApi {
     dragging: boolean;
     select: (id: string | null) => void;
     change: (block: Block) => void;
-    insert: (type: BlockType, at: Location) => void;
+    insert: (type: NewBlock, at: Location) => void;
+    /** The block types the enabled plugins add. */
+    plugins: PluginBlockType[];
     remove: (id: string) => void;
     duplicate: (id: string) => void;
     nudge: (id: string, direction: -1 | 1) => void;
@@ -155,7 +169,7 @@ function dropTarget(blocks: Block[], item: DragItem, over: DropData, rect: { top
 }
 
 /** Where a block added from the inserter goes: after the selected block, or at the end of the page. */
-function insertionPoint(blocks: Block[], selected: string | null, type: BlockType): Location {
+function insertionPoint(blocks: Block[], selected: string | null, type: NewBlock): Location {
     const at = selected ? locate(blocks, selected) : null;
     if (!at) return { container: ROOT, index: blocks.length };
 
@@ -174,8 +188,10 @@ export default function BlockEditor({
     layout,
     title,
     inspector,
+    pluginBlocks = [],
 }: {
     blocks: Block[];
+    pluginBlocks?: PluginBlockType[];
     onChange: (blocks: Block[]) => void;
     layout?: PageLayout;
     title?: string;
@@ -216,9 +232,11 @@ export default function BlockEditor({
             target,
             dragging: dragging !== null,
             select: setSelected,
+            plugins: pluginBlocks,
             change: (block) => onChange(updateBlock(blocks, block.id, block)),
             insert: (type, at) => {
-                const block = blankBlock(type, t('editor.button_default'));
+                const block =
+                    typeof type === 'string' ? blankBlock(type, t('editor.button_default')) : blankPluginBlock(type);
                 const focusable = block.type === 'columns' ? block.columns[0].blocks[0] : block;
                 fresh.current = focusable?.id ?? null;
                 onChange(insertBlock(blocks, at, block));
@@ -243,7 +261,7 @@ export default function BlockEditor({
                 return true;
             },
         }),
-        [blocks, selected, target, dragging, onChange, t],
+        [blocks, selected, target, dragging, onChange, t, pluginBlocks],
     );
 
     useEffect(() => {
@@ -376,6 +394,22 @@ export default function BlockEditor({
                                         />
                                     ))}
                                 </div>
+                                {pluginBlocks.length > 0 && (
+                                    <>
+                                        <p className="mt-2 mb-1.5 text-xs text-slate-500">{t('editor.plugin.group')}</p>
+                                        <div className="grid grid-cols-3 gap-1 sm:grid-cols-4 xl:grid-cols-6">
+                                            {pluginBlocks.map((type) => (
+                                                <PaletteItem
+                                                    key={`${type.plugin}:${type.type}`}
+                                                    type={type}
+                                                    onAdd={() =>
+                                                        api.insert(type, insertionPoint(blocks, selected, type))
+                                                    }
+                                                />
+                                            ))}
+                                        </div>
+                                    </>
+                                )}
                             </div>
                         )}
                     </div>
@@ -487,10 +521,30 @@ function Segmented<T extends string>({
     );
 }
 
-function PaletteItem({ type, onAdd }: { type: BlockType; onAdd: () => void }) {
+/** The icon, name and description the inserter shows for a block type. */
+function useBlockNames() {
     const { t } = useI18n();
+    const { plugins } = useEditor();
+
+    const ofType = (type: NewBlock) =>
+        typeof type === 'string'
+            ? { icon: blockIcons[type], label: t(`editor.blocks.${type}.label`), hint: t(`editor.blocks.${type}.hint`) }
+            : { icon: blockIcons.plugin, label: type.label, hint: type.hint || type.plugin_name };
+
+    const ofBlock = (block: Block) => {
+        if (block.type !== 'plugin') return ofType(block.type);
+
+        const type = pluginTypeOf(block, plugins);
+        return type ? ofType(type) : { icon: blockIcons.plugin, label: block.block, hint: '' };
+    };
+
+    return { ofType, ofBlock };
+}
+
+function PaletteItem({ type, onAdd }: { type: NewBlock; onAdd: () => void }) {
+    const names = useBlockNames().ofType(type);
     const { setNodeRef, listeners, attributes, isDragging } = useDraggable({
-        id: `new:${type}`,
+        id: typeof type === 'string' ? `new:${type}` : `new:plugin:${type.plugin}:${type.type}`,
         data: { kind: 'new', type } satisfies DragItem,
     });
 
@@ -501,30 +555,32 @@ function PaletteItem({ type, onAdd }: { type: BlockType; onAdd: () => void }) {
             {...listeners}
             {...attributes}
             onClick={onAdd}
-            title={t(`editor.blocks.${type}.hint`)}
+            title={names.hint}
             className={cn(
                 'flex cursor-grab items-center gap-2 rounded-md border border-slate-200 px-2 py-1.5 text-left text-xs hover:border-slate-400 hover:bg-slate-50 active:cursor-grabbing',
                 isDragging && 'opacity-50',
             )}
         >
             <span aria-hidden className="w-5 text-center font-mono text-slate-500">
-                {blockIcons[type]}
+                {names.icon}
             </span>
-            <span className="font-medium text-slate-800">{t(`editor.blocks.${type}.label`)}</span>
+            <span className="font-medium text-slate-800">{names.label}</span>
         </button>
     );
 }
 
 function DragChip({ blocks, item }: { blocks: Block[]; item: DragItem }) {
-    const { t } = useI18n();
-    const type = item.kind === 'new' ? item.type : (find(blocks, item.id)?.type ?? 'paragraph');
+    const names = useBlockNames();
+    const dragged = item.kind === 'block' ? find(blocks, item.id) : null;
+    const { icon, label } =
+        item.kind === 'new' ? names.ofType(item.type) : dragged ? names.ofBlock(dragged) : names.ofType('paragraph');
 
     return (
         <span className="inline-flex items-center gap-2 rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white shadow-lg">
             <span aria-hidden className="font-mono">
-                {blockIcons[type]}
+                {icon}
             </span>
-            {t(`editor.blocks.${type}.label`)}
+            {label}
         </span>
     );
 }
@@ -581,7 +637,9 @@ function Appender({ container, index }: { container: string; index: number }) {
     const { t } = useI18n();
     const editor = useEditor();
     const [open, setOpen] = useState(false);
-    const types = container === ROOT ? blockTypes : blockTypes.filter((type) => type !== 'columns');
+    const names = useBlockNames();
+    const builtin = container === ROOT ? blockTypes : blockTypes.filter((type) => type !== 'columns');
+    const types: NewBlock[] = [...builtin, ...editor.plugins];
 
     return (
         <div className={cn('editor-chrome relative flex justify-center', editor.dragging && 'invisible')}>
@@ -598,7 +656,7 @@ function Appender({ container, index }: { container: string; index: number }) {
                 <div className="absolute top-full z-30 mt-2 grid w-72 grid-cols-2 gap-1 rounded-lg border border-slate-200 bg-white p-2 text-slate-800 shadow-xl">
                     {types.map((type) => (
                         <button
-                            key={type}
+                            key={typeof type === 'string' ? type : `${type.plugin}:${type.type}`}
                             type="button"
                             onClick={() => {
                                 editor.insert(type, { container, index });
@@ -607,9 +665,9 @@ function Appender({ container, index }: { container: string; index: number }) {
                             className="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs hover:bg-slate-100"
                         >
                             <span aria-hidden className="w-5 text-center font-mono text-slate-500">
-                                {blockIcons[type]}
+                                {names.ofType(type).icon}
                             </span>
-                            <span className="font-medium">{t(`editor.blocks.${type}.label`)}</span>
+                            <span className="font-medium">{names.ofType(type).label}</span>
                         </button>
                     ))}
                 </div>
@@ -681,6 +739,7 @@ function CanvasBlock({ block }: { block: Block }) {
                     selected={selected}
                     onChange={editor.change}
                     onPickImage={() => editor.pickImage(block.id)}
+                    plugins={editor.plugins}
                 />
             )}
 
@@ -693,6 +752,7 @@ function CanvasBlock({ block }: { block: Block }) {
 function SelectionToolbar({ block }: { block: Block }) {
     const { t } = useI18n();
     const editor = useEditor();
+    const names = useBlockNames().ofBlock(block);
 
     return (
         <div
@@ -702,9 +762,9 @@ function SelectionToolbar({ block }: { block: Block }) {
         >
             <span className="px-1.5 font-semibold">
                 <span aria-hidden className="mr-1 font-mono text-slate-500">
-                    {blockIcons[block.type]}
+                    {names.icon}
                 </span>
-                {t(`editor.blocks.${block.type}.label`)}
+                {names.label}
             </span>
             <ToolbarButton label={t('common.move_up')} onClick={() => editor.nudge(block.id, -1)}>
                 ↑
@@ -774,6 +834,7 @@ function Inspector({
 }) {
     const { t } = useI18n();
     const editor = useEditor();
+    const names = useBlockNames();
 
     if (!block) {
         return (
@@ -791,9 +852,9 @@ function Inspector({
             <header className="flex items-center justify-between gap-2 border-b border-slate-200 px-4 py-3">
                 <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-800">
                     <span aria-hidden className="font-mono text-slate-500">
-                        {blockIcons[block.type]}
+                        {names.ofBlock(block).icon}
                     </span>
-                    {t(`editor.blocks.${block.type}.label`)}
+                    {names.ofBlock(block).label}
                 </h2>
                 {parent && (
                     <button
@@ -806,7 +867,7 @@ function Inspector({
                 )}
             </header>
             <div className="flex flex-col gap-4 p-4">
-                <BlockSettings block={block} onChange={onChange} onPickImage={onPickImage} />
+                <BlockSettings block={block} onChange={onChange} onPickImage={onPickImage} plugins={editor.plugins} />
                 <div className="flex gap-2 border-t border-slate-100 pt-3">
                     <Button
                         variant="secondary"

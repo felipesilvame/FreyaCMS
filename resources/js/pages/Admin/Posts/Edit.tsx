@@ -6,7 +6,18 @@ import { Badge, Button, Card, Checkbox, Field, Input, Select, Textarea } from '@
 import AdminLayout from '@/layouts/AdminLayout';
 import { useI18n } from '@/i18n';
 import { fromLocalInput, mediaUrl, slugify, toLocalInput } from '@/lib/utils';
-import type { Block, Category, ContentWidth, Media, PageLayout, Post, PostKind, RequestedStatus, Tag } from '@/types';
+import type {
+    Block,
+    Category,
+    ContentWidth,
+    Media,
+    PageLayout,
+    PluginBlockType,
+    Post,
+    PostKind,
+    RequestedStatus,
+    Tag,
+} from '@/types';
 
 interface Props {
     post: Post | null;
@@ -15,6 +26,7 @@ interface Props {
     tags: Tag[];
     can: { publish: boolean; delete: boolean };
     revisions_count: number;
+    plugin_blocks: PluginBlockType[];
 }
 
 interface FormData extends PageLayout {
@@ -39,7 +51,7 @@ function initialStatus(post: Post | null, canPublish: boolean): RequestedStatus 
     return post.status;
 }
 
-export default function Edit({ post, kind, categories, tags, can, revisions_count }: Props) {
+export default function Edit({ post, kind, categories, tags, can, revisions_count, plugin_blocks }: Props) {
     const base = kind === 'page' ? '/admin/pages' : '/admin/posts';
     const { t, rich, formatDate } = useI18n();
     const [featured, setFeatured] = useState<Media | null>(post?.featured_media ?? null);
@@ -173,6 +185,7 @@ export default function Edit({ post, kind, categories, tags, can, revisions_coun
                 <div>
                     <h2 className="mb-2 text-sm font-medium text-slate-700">{t('posts.content')}</h2>
                     <BlockEditor
+                        pluginBlocks={plugin_blocks}
                         blocks={data.blocks}
                         onChange={(blocks) => setData('blocks', blocks)}
                         layout={data}

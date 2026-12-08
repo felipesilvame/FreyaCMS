@@ -4,6 +4,7 @@ use laravel::prelude::*;
 use laravel::time::Timestamp;
 use serde_json::json;
 
+use crate::actions::plugins;
 use crate::actions::posts::{self as workflow, RequestedStatus};
 use crate::http::handlers::admin::posts::{PostFilters, listing, status_counts, unique_slug};
 use crate::models::{ContentWidth, Media, Post, PostKind, PostPolicy, User};
@@ -75,6 +76,7 @@ pub async fn create(Authenticated(user): Authenticated<User>) -> laravel::Result
             tags => json!([]),
             can => json!({ "publish": true, "delete": false }),
             revisions_count => 0,
+            plugin_blocks => plugins::block_types().await?,
         },
     ))
 }
@@ -85,7 +87,7 @@ pub async fn store(
 ) -> laravel::Result<Redirect> {
     user.authorize(PostPolicy::create_page, ()).await?;
 
-    let blocks = workflow::clean_blocks(input.blocks.clone())?;
+    let blocks = workflow::prepare_blocks(input.blocks.clone(), PostKind::Page, &input.title, input.status).await?;
     let publication = workflow::resolve_publication(input.status, input.published_at, None, true);
     let slug = unique_slug(PostKind::Page, input.slug.as_deref().unwrap_or(&input.title), None).await?;
     let excerpt = input.excerpt.clone().or_else(|| workflow::excerpt_from(&blocks));
@@ -101,6 +103,8 @@ pub async fn store(
         ..&input
     })
     .await?;
+
+    workflow::announce_if_published(&page, None).await;
 
     inertia::flash("toast", trans("Page created."))?;
 
@@ -128,6 +132,7 @@ pub async fn edit(Authenticated(user): Authenticated<User>, mut post: Post) -> l
             tags => json!([]),
             can,
             revisions_count,
+            plugin_blocks => plugins::block_types().await?,
         },
     ))
 }
@@ -140,7 +145,8 @@ pub async fn update(
     user.authorize(PostPolicy::update, &post).await?;
     laravel::abort_unless(post.is_page(), 404)?;
 
-    let blocks = serde_json::to_value(workflow::clean_blocks(input.blocks.clone())?)?;
+    let blocks = workflow::prepare_blocks(input.blocks.clone(), PostKind::Page, &input.title, input.status).await?;
+    let blocks = serde_json::to_value(&blocks)?;
     let may_publish = user.can(PostPolicy::publish, &post).await?;
     let publication = workflow::resolve_publication(input.status, input.published_at, Some(&post), may_publish);
     let slug = unique_slug(
@@ -154,6 +160,8 @@ pub async fn update(
         workflow::record_revision(&post, &user).await?;
     }
 
+    let before = post.status;
+
     update!(post {
         status: publication.status,
         published_at: publication.published_at,
@@ -162,6 +170,8 @@ pub async fn update(
         ..&input
     })
     .await?;
+
+    workflow::announce_if_published(&post, Some(before)).await;
 
     inertia::flash("toast", trans("Page saved."))?;
 

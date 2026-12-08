@@ -125,6 +125,21 @@ export function RenderedBlock({ block }: { block: Block }) {
             );
         case 'separator':
             return <hr />;
+        case 'plugin':
+            // React hoists the stylesheet into <head> and loads each plugin's only once per page.
+            return (
+                <>
+                    <link
+                        rel="stylesheet"
+                        href={`/plugins/${block.plugin}/style.css?v=${encodeURIComponent(block.version)}`}
+                        precedence="default"
+                    />
+                    <div
+                        className={`plugin-block plugin-${block.plugin}`}
+                        dangerouslySetInnerHTML={{ __html: block.html }}
+                    />
+                </>
+            );
         case 'columns':
             return (
                 <div className={columnGrid[block.columns.length] ?? columnGrid[1]}>

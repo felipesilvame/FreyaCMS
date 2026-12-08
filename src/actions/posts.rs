@@ -6,8 +6,12 @@ use laravel::time::Timestamp;
 use laravel::validation::invalid;
 use serde::{Deserialize, Serialize};
 
+use serde_json::json;
+
 use crate::actions::blocks::{self, Block};
-use crate::models::{Post, PostRevision, PostStatus, Tag, User};
+use crate::actions::plugins::{self, Saving};
+use crate::models::{Post, PostKind, PostRevision, PostStatus, Tag, User};
+use crate::support::plugins::PluginEvent;
 
 /// The state an editor asks for when saving. Trash is reached only through the trash action.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
@@ -17,6 +21,17 @@ pub enum RequestedStatus {
     Pending,
     Scheduled,
     Published,
+}
+
+impl RequestedStatus {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Draft => "draft",
+            Self::Pending => "pending",
+            Self::Scheduled => "scheduled",
+            Self::Published => "published",
+        }
+    }
 }
 
 /// The status and publish time a save ends up with, after applying the user's permissions.
@@ -70,6 +85,45 @@ pub fn clean_blocks(blocks: serde_json::Value) -> laravel::Result<Vec<Block>> {
         Ok(blocks) => Ok(blocks),
         Err(error) => invalid!(blocks => error.to_string()),
     }
+}
+
+/// The blocks a save will store: sanitized, checked by plugins' `post_saving` hooks, and with every
+/// plugin block rendered by its plugin.
+pub async fn prepare_blocks(
+    blocks: serde_json::Value,
+    kind: PostKind,
+    title: &str,
+    status: RequestedStatus,
+) -> laravel::Result<Vec<Block>> {
+    let saving = Saving {
+        kind: if kind == PostKind::Page { "page" } else { "post" },
+        title,
+        status: status.name(),
+    };
+
+    let blocks = clean_blocks(blocks)?;
+    let mut blocks = plugins::check_post(&saving, blocks).await?;
+    plugins::render_blocks(&mut blocks).await?;
+
+    Ok(blocks)
+}
+
+/// Tell plugins about a post that just went live. `before` is the status it had, if it existed.
+pub async fn announce_if_published(post: &Post, before: Option<PostStatus>) {
+    if post.status != PostStatus::Published || before == Some(PostStatus::Published) {
+        return;
+    }
+
+    let payload = json!({
+        "id": post.id,
+        "kind": if post.is_page() { "page" } else { "post" },
+        "title": post.title,
+        "slug": post.slug,
+        "excerpt": post.excerpt,
+        "url": laravel::url::to(&if post.is_page() { format!("/{}", post.slug) } else { format!("/blog/{}", post.slug) }),
+    });
+
+    plugins::announce(PluginEvent::PostPublished, payload).await;
 }
 
 /// Snapshot the post's current content so the save that follows can be rolled back.
@@ -138,12 +192,20 @@ pub async fn resolve_tags(names: &[String]) -> laravel::Result<Vec<u64>> {
 
 /// Promote every scheduled post whose time has come. Runs every minute from the scheduler.
 pub async fn publish_due_posts() -> laravel::Result<u64> {
-    let due = Post::query().filter(Post::status.eq(PostStatus::Scheduled) & Post::published_at.is_past());
+    let due = Post::query()
+        .filter(Post::status.eq(PostStatus::Scheduled) & Post::published_at.is_past())
+        .get()
+        .await?;
+    let published = due.len() as u64;
 
-    let published = update!(due {
-        status: PostStatus::Published
-    })
-    .await?;
+    for mut post in due {
+        update!(post {
+            status: PostStatus::Published
+        })
+        .await?;
+
+        announce_if_published(&post, Some(PostStatus::Scheduled)).await;
+    }
 
     Ok(published)
 }

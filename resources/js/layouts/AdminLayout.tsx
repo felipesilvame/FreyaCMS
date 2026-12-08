@@ -27,6 +27,7 @@ const navigation: NavItem[] = [
     { label: 'admin.nav.theme', href: '/admin/theme', show: 'appearance' },
     { label: 'admin.nav.settings', href: '/admin/settings', show: 'settings' },
     { label: 'admin.nav.users', href: '/admin/users', show: 'users' },
+    { label: 'admin.nav.plugins', href: '/admin/plugins', show: 'plugins' },
     { label: 'admin.nav.profile', href: '/admin/profile' },
     { label: 'admin.nav.website', href: '/', external: true },
 ];

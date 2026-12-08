@@ -18,3 +18,11 @@
 
 # sqlite test databases
 /storage/framework/*.sqlite
+
+# Installed plugins are site data, like uploads
+/plugins/*
+!/plugins/.gitkeep
+
+# Plugin build output (packaged archives in dist/ are kept)
+/plugins-src/*/target
+/tests/fixtures/plugins/probe/target

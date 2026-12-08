@@ -3,6 +3,7 @@ use laravel::model::update;
 use laravel::prelude::*;
 use laravel::time::Timestamp;
 
+use crate::actions::posts;
 use crate::models::{Post, PostPolicy, PostStatus, User};
 use crate::support::trans;
 
@@ -15,11 +16,15 @@ pub async fn store(Authenticated(user): Authenticated<User>, mut post: Post) -> 
         .filter(|at| at.is_past())
         .unwrap_or_else(|| laravel::now().timestamp());
 
+    let before = post.status;
+
     update!(post {
         status: PostStatus::Published,
         published_at
     })
     .await?;
+
+    posts::announce_if_published(&post, Some(before)).await;
 
     inertia::flash("toast", trans("Published."))?;
 

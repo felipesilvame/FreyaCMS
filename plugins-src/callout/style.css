@@ -1,0 +1,40 @@
+/* FreyaCMS scopes every rule here to this plugin's blocks when the plugin is installed. */
+.callout-box {
+    border-left: 4px solid #2563eb;
+    border-radius: 6px;
+    background: rgba(37, 99, 235, 0.08);
+    padding: 1rem 1.25rem;
+    margin: 1.5rem 0;
+}
+
+.callout-success {
+    border-left-color: #16a34a;
+    background: rgba(22, 163, 74, 0.08);
+}
+
+.callout-warning {
+    border-left-color: #d97706;
+    background: rgba(217, 119, 6, 0.1);
+}
+
+.callout-danger {
+    border-left-color: #dc2626;
+    background: rgba(220, 38, 38, 0.08);
+}
+
+.callout-title {
+    margin: 0 0 0.25rem;
+}
+
+.callout-body > :first-child {
+    margin-top: 0;
+}
+
+.callout-body > :last-child {
+    margin-bottom: 0;
+}
+
+.callout-link {
+    margin: 0.5rem 0 0;
+    font-weight: 600;
+}

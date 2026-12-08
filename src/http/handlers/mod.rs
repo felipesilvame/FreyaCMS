@@ -7,5 +7,6 @@ pub mod feed;
 pub mod home;
 pub mod locale;
 pub mod pages;
+pub mod plugins;
 pub mod sitemap;
 pub mod tags;

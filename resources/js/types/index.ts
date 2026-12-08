@@ -51,7 +51,89 @@ export type ContentBlock =
           variant?: ButtonVariant;
           full_width?: boolean;
       }
-    | { type: 'separator'; id: string };
+    | { type: 'separator'; id: string }
+    | PluginBlock;
+
+/** A block type added by a plugin. `html` is what the plugin rendered when the block was last saved or previewed. */
+export interface PluginBlock {
+    type: 'plugin';
+    id: string;
+    plugin: string;
+    block: string;
+    version: string;
+    data: PluginValues;
+    html: string;
+}
+
+export type PluginFieldKind =
+    | 'text'
+    | 'textarea'
+    | 'rich_text'
+    | 'url'
+    | 'image'
+    | 'select'
+    | 'toggle'
+    | 'number'
+    | 'color'
+    | 'list';
+
+export interface PluginField {
+    name: string;
+    kind: PluginFieldKind;
+    label: string;
+    help: string;
+    options: string[];
+    fields: PluginField[];
+}
+
+export type PluginScalar = string | number | boolean | null;
+
+export type PluginImage = {
+    media_id: number | null;
+    url: string;
+    alt: string;
+};
+
+/** One entry of a list field. Lists can't nest, the same as the manifest allows. */
+export type PluginItem = { [key: string]: PluginScalar | PluginImage };
+
+export type PluginValue = PluginScalar | PluginImage | PluginItem[];
+
+export type PluginValues = { [key: string]: PluginValue };
+
+/** A block type an enabled plugin offers to the editor. */
+export interface PluginBlockType {
+    plugin: string;
+    plugin_name: string;
+    version: string;
+    type: string;
+    label: string;
+    hint: string;
+    fields: PluginField[];
+    defaults: PluginValues;
+}
+
+export interface PluginPermissions {
+    http: string[];
+    storage: boolean;
+}
+
+export interface PluginSummary {
+    slug: string;
+    name: string;
+    version: string;
+    author: string;
+    description: string;
+    source: 'upload' | 'github' | 'folder';
+    repository: string | null;
+    enabled: boolean;
+    needs_approval: boolean;
+    permissions: PluginPermissions;
+    hooks: { post_saving: boolean; settings_saved: boolean; events: string[] };
+    blocks: string[];
+    has_settings: boolean;
+    previous_version: string | null;
+}
 
 export type ColumnsBlock = { type: 'columns'; id: string; columns: Column[] };
 
@@ -204,6 +286,7 @@ export interface Permissions {
     settings: boolean;
     appearance: boolean;
     users: boolean;
+    plugins: boolean;
 }
 
 export interface PaginationLink {

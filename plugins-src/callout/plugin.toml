@@ -1,0 +1,29 @@
+slug = "callout"
+name = "Callout"
+version = "1.0.0"
+author = "FreyaCMS"
+description = "A highlighted box for tips, notes and warnings, with an optional link."
+api = 1
+
+[[blocks]]
+type = "callout"
+label = "Callout"
+hint = "A highlighted note or warning"
+fields = [
+    { name = "tone", kind = "select", label = "Tone", options = [
+        "info",
+        "success",
+        "warning",
+        "danger",
+    ] },
+    { name = "title", kind = "text", label = "Title" },
+    { name = "body", kind = "rich_text", label = "Text" },
+    { name = "link_text", kind = "text", label = "Link text" },
+    { name = "link_url", kind = "url", label = "Link URL" },
+]
+
+[[settings]]
+name = "show_icon"
+kind = "toggle"
+label = "Show an icon next to the title"
+default = true
