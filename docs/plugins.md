@@ -90,9 +90,11 @@ The folder is `plugins/` by default. Set `PLUGINS_ROOT` to move it, and make sur
 | Announce events, and let other plugins change its values | `emits` and `filter.apply` | No |
 | Run on a schedule | `hooks.schedule` | Shown on the plugin's card |
 | Seed and migrate its own data | `hooks.upgrade` and an `on_upgrade` export | Shown on the plugin's card |
+| Lay its pages out with page templates, and choose their menus | `template`, `blocks` and `menus` in a page answer | No |
+| Offer its pages to the menu builder | `hooks.menu_links` and a `menu_links` export | Shown on the plugin's card |
 | Run its own JavaScript for visitors | `script.js` and `permissions.scripts` | Yes |
 
-The last eight need `api = 2`, and are described under [Larger plugins](#larger-plugins-api-2).
+The last ten need `api = 2`, and are described under [Larger plugins](#larger-plugins-api-2).
 
 A plugin never runs JavaScript in the admin, and runs it on the site only with the `scripts` permission.
 Block HTML is sanitized with the same rules as the built-in HTML block, plus classes that start with the
@@ -217,6 +219,10 @@ Return `{ "html": "<div class=\"pricing-table-grid\">…</div>" }`. The HTML is 
 visitors are served without running the plugin. If the call fails or times out, the block keeps the HTML
 it had.
 
+A [dynamic block](#larger-plugins-api-2) is drawn on every visit instead, and its input carries
+`"live": true` when a visitor is looking at it and `"live": false` in the editor and in previews. A block
+that depends on the page around it (the product being viewed, say) can draw an example when it isn't live.
+
 ### `post_saving`
 
 Runs before a post or page is stored. Limit: 1 s.
@@ -283,6 +289,7 @@ mail = true
 [hooks]
 schedule = ["hourly", "daily"]    # runs the on_schedule export
 sitemap = true                    # runs the sitemap export
+menu_links = true                 # runs the menu_links export for the menu builder
 upgrade = true                    # runs the on_upgrade export when turned on and after each update
 events = ["post.published"]       # the site's events, or another plugin's: "shop.order.paid"
 filters = ["shop.payment_methods"]  # another plugin's filters this one answers, in on_filter
@@ -403,7 +410,7 @@ What the plugin returns decides the response:
 
 | Return | Response |
 | --- | --- |
-| `{ "page": { "title", "html", "description", "image", "schema", "canonical", "noindex", "width" } }` | A page in the site's theme (site routes) |
+| `{ "page": { "title", "html", "description", "image", "schema", "canonical", "noindex", "width" } }` | A page in the site's theme (site routes). It can also choose its [template, menus and frame](#page-templates-menus-and-the-sites-frame). |
 | `{ "admin": { "title", "view": [ … ] } }` | An admin screen (admin routes) |
 | `{ "redirect": "/shop/cart" }` | A redirect, to a path on this site or an `https://` address |
 | `{ "json": { … } }` | JSON |
@@ -416,6 +423,39 @@ session bag, up to 8 KB) and `"rollback": true`.
 **Site pages** are HTML, sanitized like a block but allowing forms: `form`, `input`, `select`, `textarea`
 and `button`, with actions inside the plugin's own mount. `data-autosubmit` on a field submits its form when
 it changes, and `data-confirm="Sure?"` asks first. Forms are submitted without a full page load.
+
+#### Page templates, menus and the site's frame
+
+A site page can sit inside one of the site's page templates (a page marked *Use this page as a template*), show other menus than
+the site's, and hide the header, the navigation or the footer. All of it goes in the `page` answer, and
+all of it is optional:
+
+| Key | Does |
+| --- | --- |
+| `template` | The id of a page template. Its blocks are drawn around the page, and `html` takes the place of its Content block (or follows the last block when there is none). An empty `html` adds nothing. |
+| `blocks` | `{ "<block id>": "<html>" }`: the plugin's own blocks in that template, as it drew them for this request. The ones it leaves out are drawn through `render_block`, like any dynamic block. |
+| `menus` | `{ "primary": 4, "mobile": 4, "footer": 7 }`: menu ids to show in place of the site's on this page. Unknown ids are ignored. |
+| `show_header`, `show_navigation`, `show_footer`, `show_title` | `false` hides that part |
+| `width` | `narrow`, `wide` or `full` |
+
+What the answer says wins, then what the template is set to, then the site's usual frame (everything
+shown, `wide`).
+
+Drawing its own blocks in the same call is what lets a block know the page it is on: the shop's *Product
+price* block shows the price of the product being viewed. Three host operations give the plugin what it
+needs: `templates.list` and `menus.list` to let an administrator choose, and `templates.blocks` to read
+the plugin's blocks in the chosen template.
+
+```rust
+let mut page = json!({ "title": product["name"], "html": "", "template": template_id });
+
+for block in host::template_blocks(template_id).unwrap_or_default() {
+    let html = render(&scene, block["block"].as_str().unwrap_or(""), &block["data"])?;
+    page["blocks"][block["id"].as_str().unwrap_or("")] = json!(html);
+}
+```
+
+`plugins-src/shop/src/storefront.rs` (`Store::frame`) and `appearance.rs` do this in full.
 
 **Admin screens** are data, not markup. The admin draws them with its own components, so plugin screens look
 and behave like the rest of the admin. A screen is `{ title, subtitle, back, tabs, actions, view }`, where
@@ -453,6 +493,9 @@ answers `{ "ok": … }` or `{ "error": "…" }`.
 | `event.emit` | `event` (one the manifest `emits`), `payload` | |
 | `filter.apply` | `name`, `value`: passes the value through the plugins that answer `<slug>.<name>` | |
 | `posts.list` | The site's published posts and pages | |
+| `templates.list` | The site's page templates: `{ "templates": [{ "id", "title", … }] }` | |
+| `templates.blocks` | `id`: this plugin's blocks in that template, those inside columns included: `{ "blocks": [{ "id", "block", "data" }] }` | |
+| `menus.list` | The site's menus: `{ "menus": [{ "id", "name", "location" }] }` | |
 | `random.token` | A 40-character secret for links | |
 | `log` | `message` | |
 
@@ -501,6 +544,7 @@ answering a filter can't apply filters of its own.
 | --- | --- | --- | --- |
 | `on_schedule` | Hourly or daily, from the queue. Limit: 20 s. | `{ "task": "hourly", "settings" }` | Nothing |
 | `sitemap` | When `/sitemap.xml` is built | `{ "settings" }` | `{ "urls": [{ "path": "/shop/product/x", "updated_at": 1765000000 }] }`, paths inside the mount |
+| `menu_links` | When the menu builder opens (**Admin → Menus**) | `{ "settings" }` | `{ "groups": [{ "label": "Shop categories", "links": [{ "label": "Shirts", "path": "/shop/category/shirts" }] }] }`: up to 10 groups of 200 links, paths inside the mount. They are listed under *Add from content*. |
 | `on_filter` | When another plugin applies a filter this one answers | `{ "filter", "value", "settings" }` | `{ "value": … }` |
 | `on_upgrade` | When turned on for the first time, and once for each higher version. Limit: 60 s. | `{ "from", "to", "settings" }` | `{}`, or `{ "error": "…" }` to stop |
 
@@ -557,8 +601,10 @@ Site owners then install it with `owner/name`.
 | Manifest, archive checks, CSS scoping, the sandbox | `src/support/plugins/` |
 | Rendering, hooks, events, field cleaning | `src/actions/plugins/mod.rs`, `fields.rs` |
 | Plugin tables and the structured queries on them | `src/actions/plugins/database.rs` |
-| Host operations: mail, events, filters | `src/actions/plugins/host.rs` |
+| Host operations: mail, events, filters, templates and menus | `src/actions/plugins/host.rs` |
 | Plugin routes: pages, admin screens, API | `src/actions/plugins/requests.rs`, `src/http/handlers/plugins/`, `src/http/handlers/admin/plugins/screens.rs` |
+| Plugin pages inside a page template, with their own menus | `site_page` and `frame` in `src/actions/plugins/requests.rs`, `src/actions/templates.rs`, `resources/js/layouts/SiteLayout.tsx` |
+| Plugin links in the menu builder | `menu_links` in `src/actions/plugins/mod.rs`, `resources/js/pages/Admin/Menus/Index.tsx` |
 | Webhooks and the REST API | `src/actions/webhooks.rs`, `src/jobs/webhook_delivery.rs`, `src/http/handlers/api/` |
 | Install, update, roll back, GitHub download, folder discovery | `src/actions/plugins/install.rs` |
 | The `plugin:install` command | `src/console/plugin_install.rs` |

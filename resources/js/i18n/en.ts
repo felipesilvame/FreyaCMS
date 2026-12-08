@@ -487,6 +487,7 @@ const en = {
         permission_daily: 'Runs on its own every day',
         permission_sitemap: 'Adds its pages to the sitemap',
         permission_upgrade: 'Prepares its data when it is turned on and after each update',
+        permission_menu_links: 'Offers its pages to the menu builder',
         permission_emits: 'Announces events to other plugins and webhooks: :events',
         events: {
             post_published: 'published posts',

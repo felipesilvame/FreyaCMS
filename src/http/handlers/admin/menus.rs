@@ -6,7 +6,7 @@ use laravel::prelude::*;
 use laravel::validation::invalid;
 use serde_json::json;
 
-use crate::actions::blocks;
+use crate::actions::{blocks, plugins};
 use crate::models::{Category, Menu, MenuItem, MenuLocation, MenuPolicy, Post, PostStatus, User};
 use crate::support::trans;
 
@@ -73,6 +73,7 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
             menus,
             pages,
             categories,
+            plugin_links => plugins::menu_links().await?,
             locations => MenuLocation::ALL,
         },
     ))

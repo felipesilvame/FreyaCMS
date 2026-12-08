@@ -7,9 +7,10 @@ use std::time::Duration;
 use laravel::mail::{self, Message};
 use serde_json::{Value, json};
 
-use crate::actions::blocks;
-use crate::actions::plugins::{self, database};
-use crate::models::{Plugin, Post};
+use crate::actions::blocks::{self, Block};
+use crate::actions::plugins::{self, database, fields};
+use crate::actions::templates;
+use crate::models::{Menu, Plugin, Post};
 use crate::support::plugins::{Host, Permissions, RuntimeError};
 
 const MAX_MAILS_PER_CALL: usize = 10;
@@ -55,6 +56,9 @@ impl Host for PluginHost<'_> {
             "filter.apply" => self.apply_filter(&request).await,
             "random.token" => Ok(json!({ "token": laravel::str::random(40).to_lowercase() })),
             "posts.list" => published_posts().await,
+            "templates.list" => page_templates().await,
+            "templates.blocks" => self.template_blocks(&request).await,
+            "menus.list" => menus().await,
             "log" => {
                 let message: String = text(&request, "message").chars().take(500).collect();
                 tracing::info!(plugin = %self.plugin.slug, "{message}");
@@ -173,6 +177,36 @@ impl PluginHost<'_> {
 
         Ok(json!({ "value": value, "answered": answered }))
     }
+
+    /// This plugin's own blocks inside a page template, in reading order, so the plugin can draw
+    /// them for the request it is answering instead of once per block.
+    async fn template_blocks(&self, request: &Value) -> Result<Value, String> {
+        let id = request.get("id").and_then(Value::as_u64).unwrap_or(0);
+        let template = templates::find(id)
+            .await
+            .map_err(|error| error.to_string())?
+            .ok_or("there is no such template")?;
+
+        let mut frame: Vec<Block> = serde_json::from_value(template.blocks).map_err(|error| error.to_string())?;
+        let own: Vec<Value> = blocks::leaves_mut(&mut frame)
+            .into_iter()
+            .filter_map(|block| match block {
+                Block::Plugin {
+                    id,
+                    plugin,
+                    block: name,
+                    data,
+                    ..
+                } if *plugin == self.plugin.slug => {
+                    let kind = self.plugin.manifest.block(name)?;
+                    Some(json!({ "id": id, "block": name, "data": fields::clean(&kind.fields, data) }))
+                }
+                _ => None,
+            })
+            .collect();
+
+        Ok(json!({ "blocks": own }))
+    }
 }
 
 type Answer<'a> = Pin<Box<dyn Future<Output = laravel::Result<Result<Value, RuntimeError>>> + Send + 'a>>;
@@ -213,6 +247,29 @@ async fn published_posts() -> Result<Value, String> {
         .collect();
 
     Ok(json!({ "posts": posts }))
+}
+
+/// The page templates a plugin can frame its pages with, and the layout each one brings.
+async fn page_templates() -> Result<Value, String> {
+    let templates = templates::choices().await.map_err(|error| error.to_string())?;
+
+    Ok(json!({ "templates": templates }))
+}
+
+/// The site's menus, for a plugin that shows one of them around its own pages.
+async fn menus() -> Result<Value, String> {
+    let menus = Menu::query()
+        .order_by(Menu::name)
+        .get()
+        .await
+        .map_err(|error| error.to_string())?;
+
+    let menus: Vec<Value> = menus
+        .iter()
+        .map(|menu| json!({ "id": menu.id, "name": menu.name, "location": menu.location }))
+        .collect();
+
+    Ok(json!({ "menus": menus }))
 }
 
 fn text(request: &Value, key: &str) -> String {

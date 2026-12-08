@@ -1,13 +1,15 @@
 import { usePage } from '@inertiajs/react';
+import BlockRenderer from '@/components/BlockRenderer';
 import PluginHtml from '@/components/PluginHtml';
 import { useI18n } from '@/i18n';
 import SiteLayout from '@/layouts/SiteLayout';
 import { cn, contentWidth } from '@/lib/utils';
-import type { ContentWidth, SharedProps } from '@/types';
+import type { Block, ContentWidth, SharedProps } from '@/types';
 
 interface Props {
     plugin: { slug: string; version: string };
-    page: { title: string; html: string; show_title: boolean; width: ContentWidth };
+    /** `blocks` is set when a page template frames the page: the plugin's markup is one of them. */
+    page: { title: string; html: string; blocks: Block[] | null; show_title: boolean; width: ContentWidth };
 }
 
 /** A page a plugin serves under its own address, such as a shop's cart, drawn inside the site's theme. */
@@ -50,7 +52,11 @@ export default function PluginPage({ plugin, page }: Props) {
                 </div>
             )}
 
-            <PluginHtml className={`plugin-page plugin-${plugin.slug}`} html={page.html} />
+            {page.blocks ? (
+                <BlockRenderer blocks={page.blocks} interactive />
+            ) : (
+                <PluginHtml className={`plugin-page plugin-${plugin.slug}`} html={page.html} />
+            )}
         </article>
     );
 }

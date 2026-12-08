@@ -26,6 +26,7 @@ pub fn handle(req: &Req) -> Res<Value> {
         "orders" => orders::handle(req, action),
         "inventory" => inventory::handle(req, action),
         "carts" => carts::handle(req, action),
+        "appearance" => crate::appearance::handle(req, action),
         other => match resources::find(other) {
             Some(resource) => resources::handle(req, resource, action),
             None => Ok(status(404)),

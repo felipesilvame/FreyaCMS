@@ -2,6 +2,8 @@
 //! API. FreyaCMS matches the route, checks who is asking, hands the plugin a description of the
 //! request, and turns the plugin's answer into a response it has checked itself.
 
+use std::collections::HashSet;
+
 use laravel::cookie::Cookie;
 use laravel::head::schema::Thing;
 use laravel::head::{self, Head, OgImage, Robots};
@@ -11,9 +13,10 @@ use laravel::prelude::*;
 use laravel::validation::InvalidInput;
 use serde_json::{Map, Value, json};
 
-use crate::actions::blocks;
+use crate::actions::blocks::{self, Block};
 use crate::actions::plugins::{self, REQUEST_LIMIT};
-use crate::models::{Plugin, SiteSettings, User};
+use crate::actions::{menus, templates};
+use crate::models::{ContentWidth, Plugin, Post, SiteSettings, User};
 use crate::support::Locale;
 use crate::support::plugins::{Area, Verb};
 
@@ -250,7 +253,8 @@ fn redirect(request: &Request, plugin: &Plugin, target: &str) -> laravel::Result
 }
 
 /// A page inside the site's theme. The plugin supplies the content and what search engines and
-/// social cards should say about it.
+/// social cards should say about it. It may also name a page template to frame the content, the
+/// menus to show around it, and whether the site's header, navigation and footer appear.
 async fn site_page(plugin: &Plugin, page: &Value, status: u16) -> laravel::Result<Response> {
     let site = SiteSettings::load().await?;
     let title = text(&page["title"], 200);
@@ -294,6 +298,38 @@ async fn site_page(plugin: &Plugin, page: &Value, status: u16) -> laravel::Resul
         plugin.site_prefix().as_deref(),
     );
 
+    let template = match page["template"].as_u64() {
+        Some(id) => templates::find(id).await?,
+        None => None,
+    };
+    // What the plugin says outright wins, then what the template brings, then the site's usual frame.
+    let shown = |part: &str, inherited: fn(&Post) -> bool| {
+        page[part]
+            .as_bool()
+            .or(template.as_ref().map(inherited))
+            .unwrap_or(true)
+    };
+    let width = serde_json::from_value::<ContentWidth>(page["width"].clone())
+        .ok()
+        .or(template.as_ref().map(|template| template.content_width))
+        .unwrap_or(ContentWidth::Wide);
+
+    let chrome = json!({
+        "show_header": shown("show_header", |template| template.show_header),
+        "show_navigation": shown("show_navigation", |template| template.show_navigation),
+        "show_footer": shown("show_footer", |template| template.show_footer),
+        "menus": menus::chosen(&page["menus"]).await?,
+    });
+    let show_title = shown("show_title", |template| template.show_title);
+
+    let (html, framed) = match &template {
+        Some(template) => (
+            String::new(),
+            Some(frame(plugin, template, html, &page["blocks"]).await?),
+        ),
+        None => (html, None),
+    };
+
     Ok(inertia::render(
         "Site/PluginPage",
         props! {
@@ -301,17 +337,56 @@ async fn site_page(plugin: &Plugin, page: &Value, status: u16) -> laravel::Resul
             page => json!({
                 "title": title,
                 "html": html,
-                "show_title": page["show_title"] != false,
-                "width": match page["width"].as_str() {
-                    Some("full") => "full",
-                    Some("normal") => "normal",
-                    _ => "wide",
-                },
+                "blocks": framed,
+                "show_title": show_title,
+                "width": width,
             }),
+            chrome,
         },
     )
     .with_status(status)
     .into_response())
+}
+
+/// The page inside a page template: the template's blocks around the page's own markup, which
+/// takes the place of the template's content block. `drawn` holds the markup of the plugin's own
+/// blocks in the template, by block id, as the plugin rendered them for this request.
+async fn frame(plugin: &Plugin, template: &Post, html: String, drawn: &Value) -> laravel::Result<Vec<Block>> {
+    let mount = plugin.site_prefix();
+    let mut frame: Vec<Block> = serde_json::from_value(template.blocks.clone())?;
+    let mut done = HashSet::new();
+
+    for block in blocks::leaves_mut(&mut frame) {
+        if let Block::Plugin {
+            id,
+            plugin: owner,
+            html: shown,
+            ..
+        } = block
+            && *owner == plugin.slug
+            && let Some(own) = drawn.get(id.as_str()).and_then(Value::as_str)
+        {
+            *shown = blocks::clean_interactive_html(own, &plugin.slug, mount.as_deref());
+            done.insert(id.clone());
+        }
+    }
+
+    plugins::render_dynamic_blocks(&mut frame, true, &done).await?;
+
+    let content = if html.trim().is_empty() {
+        Vec::new()
+    } else {
+        vec![Block::Plugin {
+            id: "page".into(),
+            plugin: plugin.slug.clone(),
+            block: "page".into(),
+            version: plugin.version.clone(),
+            data: Value::Null,
+            html,
+        }]
+    };
+
+    Ok(blocks::compose(frame, content))
 }
 
 /// Admin screens are data, drawn by the admin's own components. The few places that carry markup

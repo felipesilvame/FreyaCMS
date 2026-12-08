@@ -4,7 +4,7 @@ import { Button, Card, Checkbox, EmptyState, Field, Input, PageHeader, Select } 
 import { useI18n } from '@/i18n';
 import AdminLayout from '@/layouts/AdminLayout';
 import { cn, newId } from '@/lib/utils';
-import type { Category, Menu, MenuItem, MenuLocation } from '@/types';
+import type { Category, Menu, MenuItem, MenuLocation, PluginLinkGroup } from '@/types';
 
 interface PageOption {
     id: number;
@@ -17,6 +17,8 @@ interface Props {
     menus: Menu[];
     pages: PageOption[];
     categories: Category[];
+    /** Pages of enabled plugins, such as a shop's front page, categories and tags. */
+    plugin_links: PluginLinkGroup[];
     locations: MenuLocation[];
 }
 
@@ -47,11 +49,13 @@ function MenuBuilder({
     menu,
     pages,
     categories,
+    pluginLinks,
     locations,
 }: {
     menu: Menu;
     pages: PageOption[];
     categories: Category[];
+    pluginLinks: PluginLinkGroup[];
     locations: MenuLocation[];
 }) {
     const { t } = useI18n();
@@ -101,9 +105,23 @@ function MenuBuilder({
 
     const addFromPick = () => {
         if (!pick) return;
-        const [type, id] = pick.split(':');
+        const [type, id, position] = pick.split(':');
 
-        if (type === 'post') {
+        if (type === 'link') {
+            const link = pluginLinks[Number(id)]?.links[Number(position)];
+            if (link)
+                setItems((list) => [
+                    ...list,
+                    {
+                        key: newId(),
+                        parent_key: null,
+                        label: link.label,
+                        url: link.url,
+                        post_id: null,
+                        opens_in_new_tab: false,
+                    },
+                ]);
+        } else if (type === 'post') {
             const page = pages.find((item) => item.id === Number(id));
             if (page)
                 setItems((list) => [
@@ -327,6 +345,15 @@ function MenuBuilder({
                                     </option>
                                 ))}
                             </optgroup>
+                            {pluginLinks.map((group, index) => (
+                                <optgroup key={`${group.plugin}:${group.label}`} label={group.label}>
+                                    {group.links.map((link, position) => (
+                                        <option key={link.url} value={`link:${index}:${position}`}>
+                                            {link.label}
+                                        </option>
+                                    ))}
+                                </optgroup>
+                            ))}
                         </Select>
                     </Field>
                     <Button variant="secondary" onClick={addFromPick} disabled={!pick}>
@@ -344,7 +371,7 @@ function MenuBuilder({
     );
 }
 
-export default function Index({ menus, pages, categories, locations }: Props) {
+export default function Index({ menus, pages, categories, plugin_links, locations }: Props) {
     const { t } = useI18n();
 
     return (
@@ -360,6 +387,7 @@ export default function Index({ menus, pages, categories, locations }: Props) {
                         menu={menu}
                         pages={pages}
                         categories={categories}
+                        pluginLinks={plugin_links}
                         locations={locations}
                     />
                 ))}

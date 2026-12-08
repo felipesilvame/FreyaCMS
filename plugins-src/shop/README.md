@@ -2,13 +2,15 @@
 
 A store for FreyaCMS: a product catalog with categories and tags, stock in one or more warehouses, a cart
 that survives between visits, checkout for guests and members, shipping zones, taxes, coupons, order
-management, refunds, invoices, emails, product feeds and a sales dashboard.
+management, refunds, invoices, emails, product feeds and a sales dashboard. Its pages can be laid out with
+the site's page templates and the shop's own blocks, with their own menus, header and footer.
 
 It is a plugin (API 2). It needs the **database** and **mail** permissions, and serves the store under `/shop`.
 
 - [Installing](#installing)
 - [First setup](#first-setup)
 - [What it adds](#what-it-adds)
+- [Appearance](#appearance)
 - [Who can do what](#who-can-do-what)
 - [Products and stock](#products-and-stock)
 - [Importing products](#importing-products)
@@ -22,13 +24,13 @@ It is a plugin (API 2). It needs the **database** and **mail** permissions, and 
 ## Installing
 
 ```bash
-plugins-src/build.sh shop        # writes plugins-src/shop/dist/shop-1.1.0.zip
+plugins-src/build.sh shop        # writes plugins-src/shop/dist/shop-1.2.0.zip
 ```
 
 Upload the zip under **Plugins** in the admin and turn it on, or from the server:
 
 ```bash
-./target/release/portfolio plugin:install plugins-src/shop/dist/shop-1.1.0.zip --enable
+./target/release/portfolio plugin:install plugins-src/shop/dist/shop-1.2.0.zip --enable
 ```
 
 Turning it on creates its tables (`px_shop__products`, `px_shop__orders`, …) and its first stock location,
@@ -42,7 +44,9 @@ Turning it on creates its tables (`px_shop__products`, `px_shop__orders`, …) a
    Without a rate that matches the buyer's country, physical products can't be checked out.
 3. **Shop → Products**: add products one by one, or [import them from a CSV file](#importing-products).
    Only *Active* ones are on sale.
-4. Link `/shop` from a menu.
+4. **Menus**: under *Add from content*, pick the shop's front page, its categories or its tags to link
+   them from a menu.
+5. Optionally, **Shop → Appearance**: [lay the shop's pages out your own way](#appearance).
 
 ## What it adds
 
@@ -55,11 +59,63 @@ Turning it on creates its tables (`px_shop__products`, `px_shop__orders`, …) a
 | `/shop/account` | A signed-in customer's orders |
 | `/shop/feed/google.xml`, `/shop/feed/meta.csv` | Product feeds for Google Merchant Center and Meta |
 | `/sitemap.xml` | Products and categories are added to the site's sitemap |
-| Admin → Shop | Dashboard, Orders, Products, Coupons, Shipping and taxes (zones, rates, taxes, locations, inventory, abandoned carts) |
-| Editor blocks | **Product** (a full product view inside a post), **Buy button**, **Product grid** |
+| Admin → Shop | Dashboard, Orders, Products, Coupons, Shipping and taxes (zones, rates, taxes, locations, inventory, abandoned carts), Appearance |
+| Admin → Menus | The shop's front page, cart and orders page, and every category and tag, under *Add from content* |
+| Editor blocks | **Product** (a full product view inside a post), **Buy button**, **Product grid**, and [17 more](#the-shops-blocks) for navigation and for laying out the catalog and the product page |
 
 The blocks are drawn on every visit, so a post always shows today's price and stock. A blog post with a
 Product block works as a product page.
+
+## Appearance
+
+Out of the box the shop's pages use the site's header, navigation and footer, with the shop's own bar
+(*Shop, My orders, Cart*) on top. **Shop → Appearance** (for `manage_shop`) changes that:
+
+| Setting | Does |
+| --- | --- |
+| **Page layout** | A page template for the catalog (with categories and tags), one for product pages, and one for the cart, checkout, orders and account |
+| **Menus** | A navigation menu and a footer menu shown in place of the site's on every page of the shop |
+| **Header, navigation and footer** | Hides the site's header, navigation or footer, or the shop's bar, on pages without a template |
+
+### Laying out a page
+
+1. Under **Pages**, create a page and turn on *Use this page as a template*.
+2. Add blocks to it: the shop's, and any of the site's (columns, images, text, HTML).
+3. In the page's layout, choose its width and whether the header, the navigation, the footer and the title show.
+4. Choose it under **Shop → Appearance**.
+
+Where the shop's own page goes depends on what the template holds:
+
+- **With no catalog or product pieces**, the shop's standard page goes where the template's *Content* block
+  is (or after the last block). Use this for a different header and footer around the shop, a banner above
+  the catalog, or a sidebar of categories next to it.
+- **With catalog pieces** (on the catalog template) or **product pieces** (on the product template), the
+  template places the page itself and the standard one is left out. Put the gallery in one column and the
+  name, price and *Add to cart* in the other, move the description above the fold, or drop what you don't
+  want.
+
+Messages to the buyer ("Added to your cart") always show. A template that is deleted or stops being one
+falls back to the standard layout.
+
+### The shop's blocks
+
+| Block | Shows |
+| --- | --- |
+| **Shop menu** | Links to the catalog, the categories (when turned on), *My orders* and the cart with its count. A template that has one doesn't get the shop's bar. |
+| **Product search** | A search box that opens the catalog |
+| **Product categories**, **Product tags** | Every category or tag, as chips or as a list, with the current one marked |
+| **Shop breadcrumbs** | *Shop › Category › Product* |
+| **Catalog introduction** | The catalog's title, or the category's or tag's name and description |
+| **Catalog search and sorting** | The search box and the *Sort by* choice |
+| **Catalog products** | The products of the page being viewed, in 2, 3 or 4 columns |
+| **Catalog pagination** | *Previous* and *Next* |
+| **Product pictures**, **Product name**, **Product price**, **Product summary**, **Add to cart**, **Product description**, **Product details** | The pieces of a product page. *Product details* lists the SKU, categories and tags. |
+| **Related products** | Other products from the same categories |
+| **Product**, **Buy button**, **Product grid** | A chosen product or a set of them, anywhere on the site |
+
+The product pieces show the product of the page being viewed. Choose a product in the block to show that
+one instead, which makes them usable on any page or post. In the editor they show an example: the newest
+product, or the first page of the catalog.
 
 ## Who can do what
 
@@ -68,7 +124,7 @@ Product block works as a product page.
 | `view_reports` | Open the dashboard | Administrator |
 | `manage_orders` | See and change orders, refund, abandoned carts | Administrator |
 | `manage_catalog` | Products, categories, tags, inventory | Administrator, Editor |
-| `manage_shop` | Coupons, shipping, taxes, locations | Administrator |
+| `manage_shop` | Coupons, shipping, taxes, locations, appearance | Administrator |
 
 Give other users one of the shop's roles under **Users → Edit**:
 
@@ -216,6 +272,7 @@ courier, or an electronic invoice issuer.
 ## Limits
 
 - The storefront and emails are in English.
+- The shop's 20 blocks are all a plugin may declare. The templates are the site's: the shop chooses among them, it doesn't store its own.
 - No real gateway or courier is bundled. Bank transfer and cash on delivery work alone; cards need a gateway plugin.
 - Payment is by redirect to the provider. A provider's embedded card field needs a gateway plugin with the `scripts` permission.
 - One currency per store.

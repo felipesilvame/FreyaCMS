@@ -209,6 +209,7 @@ function PluginCard({ plugin }: { plugin: PluginSummary }) {
         },
         plugin.hooks.sitemap && { text: t('plugins.permission_sitemap') },
         plugin.hooks.upgrade && { text: t('plugins.permission_upgrade') },
+        plugin.hooks.menu_links && { text: t('plugins.permission_menu_links') },
         plugin.emits.length > 0 && {
             text: t('plugins.permission_emits', {
                 events: plugin.emits.map((event) => `${plugin.slug}.${event}`).join(', '),

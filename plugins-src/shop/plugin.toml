@@ -1,8 +1,8 @@
 slug = "shop"
 name = "Shop"
-version = "1.1.0"
+version = "1.2.0"
 author = "FreyaCMS"
-description = "A complete shop: catalog with categories and tags, stock in several warehouses, cart, checkout, coupons, shipping, taxes, orders, refunds and reports."
+description = "A complete shop: catalog with categories and tags, stock in several warehouses, cart, checkout, coupons, shipping, taxes, orders, refunds and reports. Its pages can be laid out with page templates and the shop's own blocks."
 api = 2
 mount = "shop"
 emits = [
@@ -27,6 +27,7 @@ mail = true
 schedule = ["hourly", "daily"]
 sitemap = true
 upgrade = true
+menu_links = true
 
 # Who may do what in the shop's admin screens. Administrators hold every capability.
 
@@ -87,6 +88,11 @@ label = "Shipping and taxes"
 path = "/shipping"
 capability = "manage_shop"
 
+[[admin_menu]]
+label = "Appearance"
+path = "/appearance"
+capability = "manage_shop"
+
 # Blocks. They are rendered for every visitor, so prices and stock are always current.
 
 [[blocks]]
@@ -116,6 +122,165 @@ fields = [
     { name = "category", kind = "reference", label = "Only from this category", table = "categories", display = "name" },
     { name = "count", kind = "number", label = "How many", default = 4 },
     { name = "featured_only", kind = "toggle", label = "Only featured products" },
+]
+
+# Blocks for the header, footer and sidebars of the shop's pages, or of any other page.
+
+[[blocks]]
+type = "shop_menu"
+label = "Shop menu"
+hint = "Links to the shop, its categories, the visitor's orders and their cart"
+dynamic = true
+fields = [
+    { name = "categories", kind = "toggle", label = "List the categories", default = false },
+    { name = "account", kind = "toggle", label = "Link to the visitor's orders", default = true },
+    { name = "cart", kind = "toggle", label = "Link to the cart", default = true },
+]
+
+[[blocks]]
+type = "search"
+label = "Product search"
+hint = "A search box that looks through the catalog"
+dynamic = true
+fields = [{ name = "placeholder", kind = "text", label = "Placeholder", default = "Search products" }]
+
+[[blocks]]
+type = "categories"
+label = "Product categories"
+hint = "The shop's categories, each linked to its page"
+dynamic = true
+fields = [
+    { name = "title", kind = "text", label = "Title" },
+    { name = "style", kind = "select", label = "Show as", options = [
+        "chips",
+        "list",
+    ] },
+]
+
+[[blocks]]
+type = "tags"
+label = "Product tags"
+hint = "The shop's tags, each linked to its page"
+dynamic = true
+fields = [
+    { name = "title", kind = "text", label = "Title" },
+    { name = "style", kind = "select", label = "Show as", options = [
+        "chips",
+        "list",
+    ] },
+]
+
+[[blocks]]
+type = "breadcrumbs"
+label = "Shop breadcrumbs"
+hint = "The way back from a product or category to the shop"
+dynamic = true
+
+# Blocks that each show one piece of the catalog page being viewed. A page template that holds
+# any of them lays the catalog out itself. Choose the template under Shop, Appearance.
+
+[[blocks]]
+type = "catalog_intro"
+label = "Catalog introduction"
+hint = "The description of the category being viewed"
+dynamic = true
+fields = [{ name = "title", kind = "toggle", label = "Show the name above it" }]
+
+[[blocks]]
+type = "catalog_toolbar"
+label = "Catalog search and sorting"
+hint = "The search box and sort order of the catalog page being viewed"
+dynamic = true
+
+[[blocks]]
+type = "catalog_products"
+label = "Catalog products"
+hint = "The products of the catalog page being viewed"
+dynamic = true
+fields = [{ name = "columns", kind = "select", label = "Columns", options = ["auto", "2", "3", "4"] }]
+
+[[blocks]]
+type = "catalog_pagination"
+label = "Catalog pagination"
+hint = "Links to the next and previous page of products"
+dynamic = true
+
+# Blocks that each show one piece of a product: the one being viewed, or one chosen in the block.
+# A page template that holds any of them for the product being viewed lays the product page out itself.
+
+[[blocks]]
+type = "product_gallery"
+label = "Product pictures"
+hint = "A product's main picture and gallery"
+dynamic = true
+fields = [
+    { name = "product", kind = "reference", label = "Product", help = "Leave empty to show the product of the page being viewed.", table = "products", display = "name" },
+]
+
+[[blocks]]
+type = "product_title"
+label = "Product name"
+hint = "A product's name as a heading"
+dynamic = true
+fields = [
+    { name = "product", kind = "reference", label = "Product", help = "Leave empty to show the product of the page being viewed.", table = "products", display = "name" },
+]
+
+[[blocks]]
+type = "product_price"
+label = "Product price"
+hint = "A product's price, with its sale price while it is on sale"
+dynamic = true
+fields = [
+    { name = "product", kind = "reference", label = "Product", help = "Leave empty to show the product of the page being viewed.", table = "products", display = "name" },
+]
+
+[[blocks]]
+type = "product_buy"
+label = "Add to cart"
+hint = "A product's stock, options, quantity and add to cart button"
+dynamic = true
+fields = [
+    { name = "product", kind = "reference", label = "Product", help = "Leave empty to show the product of the page being viewed.", table = "products", display = "name" },
+    { name = "label", kind = "text", label = "Button text", default = "Add to cart" },
+]
+
+[[blocks]]
+type = "product_summary"
+label = "Product summary"
+hint = "A product's short description"
+dynamic = true
+fields = [
+    { name = "product", kind = "reference", label = "Product", help = "Leave empty to show the product of the page being viewed.", table = "products", display = "name" },
+]
+
+[[blocks]]
+type = "product_description"
+label = "Product description"
+hint = "A product's full description"
+dynamic = true
+fields = [
+    { name = "product", kind = "reference", label = "Product", help = "Leave empty to show the product of the page being viewed.", table = "products", display = "name" },
+]
+
+[[blocks]]
+type = "product_meta"
+label = "Product details"
+hint = "A product's SKU, categories and tags"
+dynamic = true
+fields = [
+    { name = "product", kind = "reference", label = "Product", help = "Leave empty to show the product of the page being viewed.", table = "products", display = "name" },
+]
+
+[[blocks]]
+type = "related_products"
+label = "Related products"
+hint = "Other products from the same categories"
+dynamic = true
+fields = [
+    { name = "product", kind = "reference", label = "Product", help = "Leave empty to show the product of the page being viewed.", table = "products", display = "name" },
+    { name = "title", kind = "text", label = "Title", default = "You may also like" },
+    { name = "count", kind = "number", label = "How many", default = 4 },
 ]
 
 # Settings
@@ -571,6 +736,12 @@ columns = [
 name = "visits"
 columns = [{ name = "day", type = "string" }, { name = "visitor", type = "string" }]
 unique = [["day", "visitor"]]
+
+# What the Appearance screen saves: templates, menus, and what of the site's frame shows.
+[[tables]]
+name = "options"
+columns = [{ name = "name", type = "string" }, { name = "value", type = "string" }]
+unique = [["name"]]
 
 # Routes: pages under /shop, the API under /api/x/shop, and admin screens under /admin/x/shop.
 
@@ -1154,6 +1325,20 @@ name = "taxes.destroy"
 area = "admin"
 method = "POST"
 path = "/taxes/{id}/delete"
+capability = "manage_shop"
+
+[[routes]]
+name = "appearance"
+area = "admin"
+method = "GET"
+path = "/appearance"
+capability = "manage_shop"
+
+[[routes]]
+name = "appearance.update"
+area = "admin"
+method = "POST"
+path = "/appearance"
 capability = "manage_shop"
 
 [[routes]]

@@ -76,7 +76,7 @@ pub async fn render(
     preview: bool,
 ) -> laravel::Result<Page> {
     templates::inherit(&mut post).await?;
-    plugins::render_dynamic(&mut post.blocks).await?;
+    plugins::render_dynamic(&mut post.blocks, !preview).await?;
 
     let comments_open = site.comments_enabled && post.comments_enabled && post.is_live();
 

@@ -225,6 +225,37 @@ pub fn posts() -> Vec<Value> {
     }
 }
 
+/// The site's page templates: pages marked as templates, which can frame the shop's pages.
+pub fn templates() -> Vec<Value> {
+    listed("templates.list", "templates")
+}
+
+pub fn menus() -> Vec<Value> {
+    listed("menus.list", "menus")
+}
+
+fn listed(operation: &str, key: &str) -> Vec<Value> {
+    match ask(json!({ "op": operation })) {
+        Ok(Value::Object(mut answer)) => match answer.remove(key) {
+            Some(Value::Array(rows)) => rows,
+            _ => Vec::new(),
+        },
+        _ => Vec::new(),
+    }
+}
+
+/// The shop's own blocks inside a page template, as `{ id, block, data }` in reading order.
+/// `None` when the template is gone, so the page falls back to its standard layout.
+pub fn template_blocks(id: i64) -> Option<Vec<Value>> {
+    match ask(json!({ "op": "templates.blocks", "id": id })) {
+        Ok(Value::Object(mut answer)) => match answer.remove("blocks") {
+            Some(Value::Array(blocks)) => Some(blocks),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
 pub fn log(message: &str) {
     let _ = ask(json!({ "op": "log", "message": message }));
 }

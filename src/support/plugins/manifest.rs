@@ -146,6 +146,10 @@ pub struct Hooks {
     /// higher version after that: the place to seed and to migrate what the plugin stored.
     #[serde(default)]
     pub upgrade: bool,
+    /// Runs the `menu_links` export when the menu builder opens, so the plugin's pages can be
+    /// added to the site's menus.
+    #[serde(default)]
+    pub menu_links: bool,
 }
 
 /// How often a plugin's `on_schedule` export runs.
@@ -522,6 +526,9 @@ impl Manifest {
         if self.hooks.upgrade {
             exports.push("on_upgrade");
         }
+        if self.hooks.menu_links {
+            exports.push("menu_links");
+        }
 
         exports
     }
@@ -547,7 +554,7 @@ impl Manifest {
         }
         if self.api < EXTENDED_API && self.uses_extended_api() {
             return Err(format!(
-                "tables, routes, capabilities, mail, scripts, filters, schedules and upgrade steps need api = {EXTENDED_API}"
+                "tables, routes, capabilities, mail, scripts, filters, schedules, upgrade steps and menu links need api = {EXTENDED_API}"
             ));
         }
         if self.author.len() > 100 || self.description.len() > 1000 {
@@ -602,6 +609,7 @@ impl Manifest {
             || !self.hooks.schedule.is_empty()
             || self.hooks.sitemap
             || self.hooks.upgrade
+            || self.hooks.menu_links
             || self.blocks.iter().any(|block| block.dynamic)
     }
 
@@ -828,6 +836,9 @@ impl Manifest {
         if hooks.sitemap && self.mount.is_none() {
             return Err("hooks.sitemap needs a mount".into());
         }
+        if hooks.menu_links && self.mount.is_none() {
+            return Err("hooks.menu_links needs a mount".into());
+        }
 
         Ok(())
     }
@@ -1044,6 +1055,7 @@ mod tests {
         schedule = ["hourly"]
         sitemap = true
         upgrade = true
+        menu_links = true
 
         [[tables]]
         name = "products"
@@ -1113,7 +1125,8 @@ mod tests {
                 "on_filter",
                 "on_schedule",
                 "sitemap",
-                "on_upgrade"
+                "on_upgrade",
+                "menu_links"
             ]
         );
 

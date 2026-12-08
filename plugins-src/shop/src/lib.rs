@@ -6,11 +6,14 @@
 
 mod admin;
 mod api;
+mod appearance;
+mod blocks;
 mod cart;
 mod catalog;
 mod checkout;
 mod geo;
 mod host;
+mod listing;
 mod mail;
 mod orders;
 mod storefront;
@@ -21,8 +24,9 @@ mod views;
 use extism_pdk::*;
 use serde_json::{Value, json};
 
+use crate::blocks::Scene;
 use crate::host::{Res, int, table, text};
-use crate::util::{Ctx, Req, escape};
+use crate::util::{Ctx, Req};
 
 fn failed(error: String) -> WithReturnCode<Error> {
     WithReturnCode::new(Error::msg(error), 1)
@@ -49,79 +53,32 @@ pub fn on_upgrade(Json(input): Json<Value>) -> FnResult<Json<Value>> {
         .map_err(failed)
 }
 
+/// A block inside a post or page. Nothing here knows which page that is: the blocks in a template
+/// that frames one of the shop's own pages are drawn with the page, in `handle_request`.
 #[plugin_fn]
 pub fn render_block(Json(input): Json<Value>) -> FnResult<Json<Value>> {
     let ctx = Ctx::from(&input);
+    let scene = Scene {
+        ctx: &ctx,
+        live: input["live"] == true,
+        product: None,
+        listing: None,
+        cart_count: None,
+        signed_in: false,
+    };
 
-    block(&ctx, &input)
+    blocks::render(&scene, input["block"].as_str().unwrap_or_default(), &input["data"])
         .map(|html| Json(json!({ "html": html })))
         .map_err(failed)
 }
 
-fn block(ctx: &Ctx, input: &Value) -> Res<String> {
-    let data = &input["data"];
-    let chosen = || -> Res<Option<Value>> {
-        Ok(host::find("products", data["product"].as_i64().unwrap_or(0))?
-            .filter(|product| text(product, "status") == "active"))
-    };
-    let missing = r#"<p class="shop-notice shop-notice-error">Choose a product that is on sale.</p>"#.to_owned();
+#[plugin_fn]
+pub fn menu_links(Json(input): Json<Value>) -> FnResult<Json<Value>> {
+    let ctx = Ctx::from(&input);
 
-    match input["block"].as_str().unwrap_or_default() {
-        // A whole product page inside a post: the article sells what it writes about.
-        "product" => match chosen()? {
-            Some(product) => views::product(ctx, &product, true),
-            None => Ok(missing),
-        },
-        "buy_button" => match chosen()? {
-            Some(product) => {
-                let variants = catalog::active_variants(int(&product, "id"))?;
-                let label = match data["label"].as_str().map(str::trim) {
-                    Some(label) if !label.is_empty() => label,
-                    _ => "Add to cart",
-                };
-                let price = catalog::price(ctx, &product, None);
-
-                Ok(format!(
-                    r#"<div class="shop-buy-box"><p class="shop-buy-box-name"><a href="{}">{}</a> {}</p>{}</div>"#,
-                    escape(&catalog::product_url(ctx, &product)),
-                    escape(text(&product, "name")),
-                    views::price_html(ctx, &price, catalog::is_variable(&product)),
-                    views::buy_form(ctx, &product, &variants, label),
-                ))
-            }
-            None => Ok(missing),
-        },
-        "product_grid" => {
-            let count = data["count"]
-                .as_f64()
-                .map(|count| count as u64)
-                .unwrap_or(4)
-                .clamp(1, 24);
-            let within = match data["category"].as_i64().filter(|id| *id > 0) {
-                Some(category) => Some(catalog::linked_products("product_categories", "category_id", category)?),
-                None => None,
-            };
-
-            let products = table("products")
-                .eq("status", "active")
-                .when(data["featured_only"] == true, |query| query.eq("featured", true))
-                .when(within.is_some(), |query| {
-                    query.within("id", within.clone().unwrap_or_default())
-                })
-                .order("featured", "desc")
-                .order("id", "desc")
-                .limit(count)
-                .get()?;
-
-            let title = match data["title"].as_str().map(str::trim) {
-                Some(title) if !title.is_empty() => format!(r#"<h3 class="shop-grid-title">{}</h3>"#, escape(title)),
-                _ => String::new(),
-            };
-
-            Ok(format!("{title}{}", views::grid(ctx, &products)?))
-        }
-        _ => Ok(String::new()),
-    }
+    storefront::menu_links(&ctx)
+        .map(|groups| Json(json!({ "groups": groups })))
+        .map_err(failed)
 }
 
 #[plugin_fn]

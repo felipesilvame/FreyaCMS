@@ -4,6 +4,7 @@ use std::collections::HashMap;
 
 use laravel::prelude::*;
 use serde::Serialize;
+use serde_json::Value;
 
 use crate::models::{Menu, MenuItem, MenuLocation, PostKind};
 
@@ -29,6 +30,36 @@ pub async fn located() -> laravel::Result<HashMap<String, Vec<MenuNode>>> {
         .filter_map(|menu| {
             let location = menu.location?;
             Some((location_key(location), tree(&menu.items)))
+        })
+        .collect())
+}
+
+/// The menus a plugin's page names by id, keyed by the location each one stands in for.
+pub async fn chosen(wanted: &Value) -> laravel::Result<HashMap<String, Vec<MenuNode>>> {
+    let wanted: Vec<(String, u64)> = MenuLocation::ALL
+        .into_iter()
+        .filter_map(|location| {
+            let key = location_key(location);
+            let id = wanted.get(&key)?.as_u64()?;
+            Some((key, id))
+        })
+        .collect();
+
+    if wanted.is_empty() {
+        return Ok(HashMap::new());
+    }
+
+    let menus = Menu::query()
+        .filter(Menu::id.is_in(wanted.iter().map(|(_, id)| *id).collect::<Vec<_>>()))
+        .with(Menu::items.query(|items| items.order_by(MenuItem::sort_order).with(MenuItem::post)))
+        .get()
+        .await?;
+
+    Ok(wanted
+        .into_iter()
+        .filter_map(|(key, id)| {
+            let menu = menus.iter().find(|menu| menu.id == id)?;
+            Some((key, tree(&menu.items)))
         })
         .collect())
 }

@@ -5,7 +5,7 @@
 use std::io::{Cursor, Write};
 
 use app::actions::plugins::{self, database};
-use app::models::{Plugin, PluginDatum, Post, User, Webhook};
+use app::models::{ContentWidth, Menu, MenuItem, Plugin, PluginDatum, Post, User, Webhook};
 use app::support::plugins::Frequency;
 use laravel::http::client::{self, Attachment};
 use laravel::mail::{self, Message};
@@ -1151,6 +1151,368 @@ async fn a_catalog_is_imported_from_a_csv_file(app: Application) -> laravel::Res
     assert_eq!(by_sku(&products, "MUG-01")["name"], "Coffee mug, large");
     assert_eq!(by_sku(&products, "LAMP-01")["status"], "draft");
     app.get("/shop").await.assert_dont_see("Lamp");
+
+    Ok(())
+}
+
+/// One of the shop's blocks, as the editor stores it in a page.
+fn shop_block(id: &str, block: &str, data: Value) -> Value {
+    json!({ "id": id, "type": "plugin", "plugin": "shop", "block": block, "version": "1.2.0", "data": data, "html": "saved" })
+}
+
+#[laravel::test]
+async fn a_page_template_lays_out_the_product_page(app: Application) -> laravel::Result<()> {
+    let admin = open_shop(&app).await?;
+    manage(&app, &admin, "/categories", json!({ "name": "Home" })).await;
+    manage(
+        &app,
+        &admin,
+        "/products",
+        json!({
+            "name": "Vase", "price": "80.00", "status": "active", "kind": "simple", "summary": "Hand thrown.",
+            "manage_stock": true, "stock": 2, "categories": ["1"],
+        }),
+    )
+    .await;
+    let lamp = product(&app, &admin, "Lamp", "40.00", 9).await;
+
+    let layout = create!(Post::factory().template() {
+        author: &admin,
+        title: "Product layout",
+        blocks: json!([
+            shop_block("menu", "shop_menu", json!({ "categories": true })),
+            shop_block("crumbs", "breadcrumbs", json!({})),
+            { "id": "cols", "type": "columns", "columns": [
+                { "id": "left", "blocks": [shop_block("pictures", "product_gallery", json!({}))] },
+                { "id": "right", "blocks": [
+                    shop_block("price", "product_price", json!({})),
+                    shop_block("buy", "product_buy", json!({ "label": "Take it home" })),
+                    shop_block("other", "product_price", json!({ "product": lamp["id"] })),
+                ] },
+            ] },
+            { "id": "note", "type": "paragraph", "html": "Free returns." },
+            shop_block("more", "related_products", json!({ "title": "More like this" })),
+            shop_block("listing", "catalog_products", json!({})),
+        ]),
+        show_header: false,
+        show_title: false,
+        content_width: ContentWidth::Full,
+    })
+    .await?;
+
+    app.get("/admin/x/shop/appearance")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .equals("screen.title", "Appearance")
+        .equals("screen.view.1.fields.2.options.1.label", "Product layout");
+    manage(
+        &app,
+        &admin,
+        "/appearance",
+        json!({ "product_template": layout.id.to_string(), "show_header": true, "show_navigation": true, "show_footer": true, "shop_bar": true }),
+    )
+    .await;
+
+    add_to_cart(&app, ADA, &lamp, 3).await;
+
+    // The shop draws its blocks in the template for this product and this visitor.
+    app.get("/shop/product/vase")
+        .cookie("visitor", ADA)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("Site/PluginPage")
+        .equals("page.html", "")
+        .equals("page.show_title", false)
+        .equals("page.width", "full")
+        .equals("chrome.show_header", false)
+        .equals("chrome.show_footer", true)
+        .has_count("page.blocks", 6)
+        .satisfies("page.blocks.0.html", |html: String| {
+            html.contains(r#"href="/shop/category/home""#) && html.contains(r#"<span class="shop-nav-count">3</span>"#)
+        })
+        .satisfies("page.blocks.1.html", |html: String| {
+            html.contains(r#"href="/shop/category/home""#) && html.contains(">Home</a>") && html.contains("Vase")
+        })
+        .satisfies("page.blocks.2.columns.0.blocks.0.html", |html: String| {
+            html.contains("shop-gallery")
+        })
+        .satisfies("page.blocks.2.columns.1.blocks.0.html", |html: String| {
+            html.contains("$80.00")
+        })
+        .satisfies("page.blocks.2.columns.1.blocks.1.html", |html: String| {
+            html.contains("Only 2 left")
+                && html.contains("Take it home")
+                && html.contains(r#"action="/shop/cart/items""#)
+        })
+        .satisfies("page.blocks.2.columns.1.blocks.2.html", |html: String| {
+            html.contains("$40.00")
+        })
+        .equals("page.blocks.3.html", "Free returns.")
+        .satisfies("page.blocks.4.html", |html: String| {
+            html.contains("More like this") && html.contains("Lamp") && !html.contains("Vase")
+        })
+        // A catalog block has nothing to show on a product page.
+        .equals("page.blocks.5.html", "");
+
+    // The other pages keep the standard layout, and say so to the site's frame.
+    app.get("/shop")
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .equals("page.blocks", Value::Null)
+        .equals("page.width", "wide")
+        .equals("chrome.show_header", true)
+        .satisfies("page.html", |html: String| {
+            html.contains("shop-nav") && html.contains("Vase")
+        });
+
+    // A template that places nothing of the product frames the standard page at its Content block.
+    let frame = create!(Post::factory().template() {
+        author: &admin,
+        title: "Shop frame",
+        blocks: json!([
+            shop_block("search", "search", json!({ "placeholder": "Find a gift" })),
+            { "id": "slot", "type": "content" },
+            shop_block("tags", "tags", json!({})),
+        ]),
+    })
+    .await?;
+    manage(
+        &app,
+        &admin,
+        "/appearance",
+        json!({ "catalog_template": frame.id.to_string(), "product_template": frame.id.to_string(), "pages_template": "999", "shop_bar": false }),
+    )
+    .await;
+
+    app.get("/shop/product/vase")
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .has_count("page.blocks", 3)
+        .satisfies("page.blocks.0.html", |html: String| {
+            html.contains(r#"placeholder="Find a gift""#) && html.contains(r#"action="/shop""#)
+        })
+        .equals("page.blocks.1.id", "page")
+        .satisfies("page.blocks.1.html", |html: String| {
+            html.contains("shop-product") && html.contains("Hand thrown.") && !html.contains("shop-nav")
+        });
+    app.get("/shop?q=lamp")
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .satisfies("page.blocks.0.html", |html: String| html.contains(r#"value="lamp""#))
+        .satisfies("page.blocks.1.html", |html: String| {
+            html.contains("Lamp") && !html.contains("Vase")
+        });
+
+    // A template that was never there, or was deleted since, leaves the standard layout.
+    app.get("/shop/cart")
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .equals("page.blocks", Value::Null)
+        .satisfies("page.html", |html: String| html.contains("Your cart is empty."));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_page_template_lays_out_the_catalog(app: Application) -> laravel::Result<()> {
+    let admin = open_shop(&app).await?;
+    manage(
+        &app,
+        &admin,
+        "/categories",
+        json!({ "name": "Shirts", "description": "Cotton and linen." }),
+    )
+    .await;
+    manage(
+        &app,
+        &admin,
+        "/products",
+        json!({ "name": "Blue Shirt", "price": "25.00", "status": "active", "kind": "simple", "categories": ["1"] }),
+    )
+    .await;
+    product(&app, &admin, "Mug", "9.00", 5).await;
+
+    let layout = create!(Post::factory().template() {
+        author: &admin,
+        title: "Catalog layout",
+        blocks: json!([
+            { "id": "cols", "type": "columns", "columns": [
+                { "id": "side", "blocks": [shop_block("cats", "categories", json!({ "title": "Browse", "style": "list" }))] },
+                { "id": "main", "blocks": [
+                    shop_block("intro", "catalog_intro", json!({ "title": true })),
+                    shop_block("results", "catalog_products", json!({ "columns": "3" })),
+                    shop_block("pager", "catalog_pagination", json!({})),
+                ] },
+            ] },
+            shop_block("price", "product_price", json!({})),
+        ]),
+        show_footer: false,
+    })
+    .await?;
+    manage(
+        &app,
+        &admin,
+        "/appearance",
+        json!({ "catalog_template": layout.id.to_string(), "shop_bar": false }),
+    )
+    .await;
+    configure(&app, &admin, "shop", json!({ "products_per_page": 1 })).await;
+
+    app.get("/shop/category/shirts")
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .equals("chrome.show_footer", false)
+        // The template places the catalog itself, so the shop adds no page of its own.
+        .has_count("page.blocks", 2)
+        .satisfies("page.blocks.0.columns.0.blocks.0.html", |html: String| {
+            html.contains("Browse")
+                && html.contains(r#"<li class="shop-term shop-term-current"><a href="/shop/category/shirts""#)
+        })
+        .satisfies("page.blocks.0.columns.1.blocks.0.html", |html: String| {
+            html.contains("Shirts</h2>") && html.contains("Cotton and linen.")
+        })
+        .satisfies("page.blocks.0.columns.1.blocks.1.html", |html: String| {
+            html.contains("shop-grid-3") && html.contains("Blue Shirt") && !html.contains("Mug")
+        })
+        .equals("page.blocks.0.columns.1.blocks.2.html", "")
+        .equals("page.blocks.1.html", "");
+
+    app.get("/shop?page=2")
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .satisfies("page.blocks.0.columns.1.blocks.1.html", |html: String| {
+            html.contains("Blue Shirt")
+        })
+        .satisfies("page.blocks.0.columns.1.blocks.2.html", |html: String| {
+            html.contains("Page 2 of 2") && html.contains("/shop?page=1")
+        });
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_shop_shows_its_own_menus_and_hides_the_sites_frame(app: Application) -> laravel::Result<()> {
+    let admin = open_shop(&app).await?;
+    let editor = User::factory().editor().create().await?;
+    manage(&app, &admin, "/categories", json!({ "name": "Shirts" })).await;
+    manage(&app, &admin, "/tags", json!({ "name": "Summer" })).await;
+
+    // The menu builder offers the shop's front page, its categories and its tags.
+    app.get("/admin/menus")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .has_count("plugin_links", 3)
+        .equals("plugin_links.0.label", "Shop")
+        .equals("plugin_links.0.links.0.url", "/shop")
+        .equals("plugin_links.1.links.0.label", "Shirts")
+        .equals("plugin_links.1.links.0.url", "/shop/category/shirts")
+        .equals("plugin_links.2.links.0.url", "/shop/tag/summer");
+
+    let menu = create!(Menu { name: "Shop menu" }).await?;
+    create!(MenuItem {
+        menu: &menu,
+        label: "Shirts",
+        url: "/shop/category/shirts"
+    })
+    .await?;
+
+    app.post("/admin/x/shop/appearance")
+        .acting_as(&editor)
+        .json(json!({ "navigation_menu": menu.id.to_string() }))
+        .await
+        .assert_forbidden();
+    manage(
+        &app,
+        &admin,
+        "/appearance",
+        json!({ "navigation_menu": menu.id.to_string(), "footer_menu": "999", "show_header": true, "show_navigation": true, "show_footer": false, "shop_bar": false }),
+    )
+    .await;
+
+    app.get("/shop")
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .equals("chrome.show_header", true)
+        .equals("chrome.show_footer", false)
+        .equals("chrome.menus.primary.0.url", "/shop/category/shirts")
+        .equals("chrome.menus.mobile.0.label", "Shirts")
+        .missing("chrome.menus.footer")
+        .satisfies("page.html", |html: String| !html.contains("shop-nav"));
+
+    // The rest of the site keeps its own menus.
+    app.get("/").await.assert_inertia().missing("chrome");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn product_pieces_show_an_example_to_editors_and_nothing_to_visitors(app: Application) -> laravel::Result<()> {
+    let admin = open_shop(&app).await?;
+
+    let preview = |block: &'static str, data: Value| {
+        app.post("/admin/plugins/shop/preview")
+            .acting_as(&admin)
+            .json(json!({ "block": block, "data": data }))
+    };
+
+    preview("product_price", json!({}))
+        .await
+        .assert_ok()
+        .assert_json_path_where("html", |html: String| html.contains("Add a product to the shop"));
+
+    let vase = product(&app, &admin, "Vase", "80.00", 2).await;
+    let mug = product(&app, &admin, "Mug", "9.00", 5).await;
+
+    // With no page to take a product from, the editor sees the newest one.
+    preview("product_price", json!({}))
+        .await
+        .assert_json_path_where("html", |html: String| html.contains("$9.00"));
+    preview("catalog_products", json!({ "columns": "2" }))
+        .await
+        .assert_json_path_where("html", |html: String| {
+            html.contains("shop-grid-2") && html.contains("Vase") && html.contains("Mug")
+        });
+
+    let post = create!(Post::factory().published() {
+        author: &admin,
+        slug: "our-vase",
+        blocks: json!([
+            shop_block("b1", "product_price", json!({})),
+            shop_block("b2", "product_price", json!({ "product": vase["id"] })),
+            shop_block("b3", "shop_menu", json!({})),
+        ]),
+    })
+    .await?;
+
+    app.get(format!("/blog/{}", post.slug))
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .equals("post.blocks.0.html", "")
+        .satisfies("post.blocks.1.html", |html: String| html.contains("$80.00"))
+        .satisfies("post.blocks.2.html", |html: String| {
+            html.contains(r#"href="/shop/cart""#) && !html.contains("My orders")
+        });
+    app.get(format!("/admin/posts/{}/preview", post.id))
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .satisfies("post.blocks.0.html", |html: String| html.contains("$9.00"));
+
+    assert_eq!(mug["name"], "Mug");
 
     Ok(())
 }

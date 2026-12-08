@@ -7,7 +7,7 @@ pub mod host;
 pub mod install;
 pub mod requests;
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::time::Duration;
 
 use laravel::db;
@@ -271,10 +271,24 @@ pub async fn render_blocks(blocks: &mut [Block]) -> laravel::Result<()> {
 
 /// Render the blocks whose plugins asked to be rendered for every visitor, in content that is
 /// about to be shown. Nothing is stored, and a block that fails shows what it was saved with.
-pub async fn render_dynamic(content: &mut Value) -> laravel::Result<()> {
+/// `live` is false for an editor's preview, where a block may show an example instead of nothing.
+pub async fn render_dynamic(content: &mut Value, live: bool) -> laravel::Result<()> {
     let Ok(mut blocks) = serde_json::from_value::<Vec<Block>>(content.clone()) else {
         return Ok(());
     };
+    if !blocks.iter().any(contains_plugin_block) {
+        return Ok(());
+    }
+
+    render_dynamic_blocks(&mut blocks, live, &HashSet::new()).await?;
+    *content = serde_json::to_value(blocks)?;
+
+    Ok(())
+}
+
+/// The same for blocks already parsed. The ones whose ids are in `drawn` are left alone: their
+/// plugin rendered them itself, for the page it is serving.
+pub async fn render_dynamic_blocks(blocks: &mut [Block], live: bool, drawn: &HashSet<String>) -> laravel::Result<()> {
     if !blocks.iter().any(contains_plugin_block) {
         return Ok(());
     }
@@ -289,23 +303,21 @@ pub async fn render_dynamic(content: &mut Value) -> laravel::Result<()> {
         return Ok(());
     }
 
-    for block in blocks.iter_mut() {
-        if let Block::Columns { columns, .. } = block {
-            for child in columns.iter_mut().flat_map(|column| column.blocks.iter_mut()) {
-                render_if_dynamic(child, &plugins).await?;
-            }
-        } else {
-            render_if_dynamic(block, &plugins).await?;
-        }
+    for block in blocks::leaves_mut(blocks) {
+        render_if_dynamic(block, &plugins, live, drawn).await?;
     }
-
-    *content = serde_json::to_value(blocks)?;
 
     Ok(())
 }
 
-async fn render_if_dynamic(block: &mut Block, plugins: &HashMap<String, Plugin>) -> laravel::Result<()> {
+async fn render_if_dynamic(
+    block: &mut Block,
+    plugins: &HashMap<String, Plugin>,
+    live: bool,
+    drawn: &HashSet<String>,
+) -> laravel::Result<()> {
     let Block::Plugin {
+        id,
         plugin: slug,
         block: name,
         data,
@@ -319,11 +331,11 @@ async fn render_if_dynamic(block: &mut Block, plugins: &HashMap<String, Plugin>)
     let Some(plugin) = plugins.get(slug.as_str()) else {
         return Ok(());
     };
-    if !plugin.manifest.block(name).is_some_and(|block| block.dynamic) {
+    if drawn.contains(id.as_str()) || !plugin.manifest.block(name).is_some_and(|block| block.dynamic) {
         return Ok(());
     }
 
-    match render_with(plugin, name, data, DYNAMIC_RENDER_LIMIT).await? {
+    match render_with(plugin, name, data, DYNAMIC_RENDER_LIMIT, live).await? {
         Ok(rendered) => *html = rendered.html,
         Err(error) => tracing::warn!(plugin = %plugin.slug, block = %name, %error, "plugin block failed to render"),
     }
@@ -378,14 +390,17 @@ pub struct Rendered {
 
 /// Run a plugin's `render_block` for one block, returning sanitized HTML and the cleaned field data.
 pub async fn render(plugin: &Plugin, name: &str, data: &Value) -> laravel::Result<Result<Rendered, RuntimeError>> {
-    render_with(plugin, name, data, RENDER_LIMIT).await
+    render_with(plugin, name, data, RENDER_LIMIT, false).await
 }
 
+/// `live` tells the plugin its markup goes straight to a visitor. Otherwise it is stored with the
+/// post or shown in the editor, where a block that depends on the page may draw an example.
 async fn render_with(
     plugin: &Plugin,
     name: &str,
     data: &Value,
     limit: Duration,
+    live: bool,
 ) -> laravel::Result<Result<Rendered, RuntimeError>> {
     let Some(block_type) = plugin.manifest.block(name) else {
         return Ok(Err(RuntimeError::Failed(format!(
@@ -398,6 +413,7 @@ async fn render_with(
     let input = json!({
         "block": name,
         "data": data,
+        "live": live,
         "settings": plugin.settings,
         "plugin": context(plugin),
     });
@@ -535,15 +551,70 @@ pub async fn sitemap_entries() -> laravel::Result<Vec<(String, Option<i64>)>> {
 
         for url in output["urls"].as_array().into_iter().flatten().take(MAX_ENTRIES) {
             let path = url["path"].as_str().unwrap_or_default();
-            let inside = path == prefix || path.starts_with(&format!("{prefix}/"));
 
-            if inside && blocks::safe_url(path) == path {
+            if is_inside(path, &prefix) {
                 entries.push((path.to_owned(), url["updated_at"].as_i64()));
             }
         }
     }
 
     Ok(entries)
+}
+
+/// The links plugins offer to the menu builder, in groups such as a shop's pages, categories and
+/// tags. Like sitemap entries, only paths inside the plugin's own mount are kept.
+pub async fn menu_links() -> laravel::Result<Vec<Value>> {
+    const MAX_GROUPS: usize = 10;
+    const MAX_LINKS: usize = 200;
+
+    let mut groups = Vec::new();
+
+    for plugin in enabled().await? {
+        let Some(prefix) = plugin.site_prefix().filter(|_| plugin.manifest.hooks.menu_links) else {
+            continue;
+        };
+
+        let input = json!({ "settings": plugin.settings, "plugin": context(&plugin) });
+        let output = match call(&plugin, "menu_links", &input, EVENT_LIMIT).await? {
+            Ok(output) => output,
+            Err(error) => {
+                tracing::warn!(plugin = %plugin.slug, %error, "menu_links hook failed");
+                continue;
+            }
+        };
+
+        for group in output["groups"].as_array().into_iter().flatten().take(MAX_GROUPS) {
+            let links: Vec<Value> = group["links"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|link| {
+                    let url = link["path"].as_str().filter(|path| is_inside(path, &prefix))?;
+                    let label = truncate(link["label"].as_str()?.trim(), 100);
+
+                    (!label.is_empty()).then(|| json!({ "label": label, "url": url }))
+                })
+                .take(MAX_LINKS)
+                .collect();
+
+            if links.is_empty() {
+                continue;
+            }
+
+            let label = match group["label"].as_str().map(str::trim) {
+                Some(label) if !label.is_empty() => truncate(label, 100),
+                _ => plugin.name.clone(),
+            };
+            groups.push(json!({ "plugin": plugin.slug, "label": label, "links": links }));
+        }
+    }
+
+    Ok(groups)
+}
+
+/// Whether a site-relative path belongs to the plugin mounted at `prefix`, like `/shop/cart`.
+fn is_inside(path: &str, prefix: &str) -> bool {
+    (path == prefix || path.starts_with(&format!("{prefix}/"))) && blocks::safe_url(path) == path
 }
 
 /// Clean submitted settings against the manifest and let the plugin veto them.

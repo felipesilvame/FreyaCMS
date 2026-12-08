@@ -5,6 +5,7 @@
 }
 .shop-nav {
     display: flex;
+    flex-wrap: wrap;
     gap: 1rem;
     align-items: center;
     margin: 0 0 1.5rem;
@@ -82,6 +83,41 @@
 .shop-chip-current {
     background: rgba(127, 127, 127, 0.18);
     font-weight: 600;
+}
+
+.shop-block-title {
+    margin: 0 0 0.75rem;
+}
+.shop-catalog-title {
+    margin: 0 0 0.5rem;
+}
+.shop-terms {
+    margin: 0 0 1rem;
+    padding: 0;
+    list-style: none;
+}
+.shop-term a {
+    text-decoration: none;
+}
+.shop-term-current {
+    font-weight: 700;
+}
+.shop-crumbs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: center;
+    margin: 0 0 1rem;
+    font-size: 0.9rem;
+}
+.shop-crumbs a {
+    text-decoration: none;
+}
+.shop-crumb-divider {
+    opacity: 0.5;
+}
+.shop-crumb-current {
+    opacity: 0.75;
 }
 
 .shop-toolbar {
@@ -170,6 +206,11 @@
     grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
     gap: 1.25rem;
     margin: 0 0 1.5rem;
+}
+.shop-grid-2,
+.shop-grid-3,
+.shop-grid-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .shop-grid-title {
     margin: 0 0 0.75rem;
@@ -557,6 +598,12 @@
 }
 
 @media (min-width: 768px) {
+    .shop-grid-3 {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .shop-grid-4 {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
     .shop-product {
         grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     }

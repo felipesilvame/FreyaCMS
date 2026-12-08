@@ -238,6 +238,22 @@ fn fill(template: Vec<Block>, content: &mut Option<Vec<Block>>) -> Vec<Block> {
     blocks
 }
 
+/// Every block that isn't a layout: the top-level ones and those inside columns, in reading order.
+pub fn leaves_mut(blocks: &mut [Block]) -> Vec<&mut Block> {
+    let mut leaves = Vec::new();
+
+    for block in blocks {
+        match block {
+            Block::Columns { columns, .. } => {
+                leaves.extend(columns.iter_mut().flat_map(|column| column.blocks.iter_mut()));
+            }
+            other => leaves.push(other),
+        }
+    }
+
+    leaves
+}
+
 /// Drop the content blocks, which mean something only inside a template.
 pub fn without_slots(blocks: Vec<Block>) -> Vec<Block> {
     blocks

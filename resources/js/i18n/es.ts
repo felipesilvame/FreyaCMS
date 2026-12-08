@@ -485,6 +485,7 @@ const es: Messages = {
         permission_daily: 'Se ejecuta por su cuenta cada día',
         permission_sitemap: 'Añade sus páginas al mapa del sitio',
         permission_upgrade: 'Prepara sus datos al activarse y después de cada actualización',
+        permission_menu_links: 'Ofrece sus páginas al constructor de menús',
         permission_emits: 'Anuncia eventos a otros plugins y webhooks: :events',
         events: {
             post_published: 'entradas publicadas',

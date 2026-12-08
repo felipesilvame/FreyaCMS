@@ -2,11 +2,14 @@
 
 use serde_json::{Map, Value, json};
 
+use crate::appearance::Appearance;
+use crate::blocks::{self, Scene};
 use crate::cart::{self, Cart};
 use crate::catalog;
 use crate::checkout;
-use crate::host::{self, Query, Res, int, table, text};
-use crate::util::{Req, decimal, encode, escape, redirect, status, truncate};
+use crate::host::{self, Res, int, table, text};
+use crate::listing::{Listing, Taxonomy};
+use crate::util::{Ctx, Req, decimal, escape, redirect, status, truncate};
 use crate::views;
 
 /// One visit to the shop: the request, and what the visitor's session remembers between pages.
@@ -17,6 +20,35 @@ pub struct Store<'a> {
     pub flash: Value,
 }
 
+/// What a page is about, which decides the template that frames it and what its blocks can show.
+enum Showing<'a> {
+    Catalog(&'a Listing),
+    Product(&'a Value),
+    Other,
+}
+
+impl Showing<'_> {
+    fn template(&self, look: &Appearance) -> i64 {
+        match self {
+            Self::Catalog(_) => look.catalog_template,
+            Self::Product(_) => look.product_template,
+            Self::Other => look.pages_template,
+        }
+    }
+
+    /// Whether a block of the template places a piece of this page, so the shop must not add
+    /// its own copy. A product piece set to one particular product is not about this page.
+    fn is_placed_by(&self, block: &Value) -> bool {
+        let name = text(block, "block");
+
+        match self {
+            Self::Catalog(_) => blocks::CATALOG_PIECES.contains(&name),
+            Self::Product(_) => blocks::PRODUCT_PIECES.contains(&name) && block["data"]["product"].is_null(),
+            Self::Other => false,
+        }
+    }
+}
+
 pub fn handle(req: &Req) -> Res<Value> {
     let mut session = req.session();
     let flash = session.remove("flash").unwrap_or(Value::Null);
@@ -24,8 +56,8 @@ pub fn handle(req: &Req) -> Res<Value> {
 
     let mut output = match req.route() {
         "catalog" => store.listing(None)?,
-        "category" => store.listing(Some(("categories", "product_categories", "category_id")))?,
-        "tag" => store.listing(Some(("tags", "product_tags", "tag_id")))?,
+        "category" => store.listing(Some(Taxonomy::Category))?,
+        "tag" => store.listing(Some(Taxonomy::Tag))?,
         "product" => store.product()?,
         "cart" => store.cart()?,
         "cart.add" => store.add_to_cart()?,
@@ -43,6 +75,28 @@ pub fn handle(req: &Req) -> Res<Value> {
     Ok(output)
 }
 
+/// What the shop offers the site's menu builder: its own pages, then every category and tag.
+pub fn menu_links(ctx: &Ctx) -> Res<Vec<Value>> {
+    let site = &ctx.site;
+    let terms = |taxonomy: Taxonomy| -> Res<Vec<Value>> {
+        Ok(taxonomy
+            .terms()?
+            .iter()
+            .map(|term| json!({ "label": text(term, "name"), "path": taxonomy.url(ctx, term) }))
+            .collect())
+    };
+
+    Ok(vec![
+        json!({ "label": "Shop", "links": [
+            { "label": ctx.settings.text("catalog_title", "Shop"), "path": site },
+            { "label": "Cart", "path": format!("{site}/cart") },
+            { "label": "My orders", "path": format!("{site}/account") },
+        ] }),
+        json!({ "label": "Shop categories", "links": terms(Taxonomy::Category)? }),
+        json!({ "label": "Shop tags", "links": terms(Taxonomy::Tag)? }),
+    ])
+}
+
 impl Store<'_> {
     pub fn site(&self) -> &str {
         &self.req.ctx.site
@@ -58,24 +112,98 @@ impl Store<'_> {
 
     /// A page of the shop inside the site's theme, under the shop's own small menu.
     pub fn page(&self, title: &str, body: &str) -> Res<Value> {
-        let count = cart::open(self.req, false)?.map(|cart| cart.count()).unwrap_or(0);
-        let account = if self.req.user_id().is_some() {
-            format!(
-                r#"<a class="shop-nav-link" href="{}/account">My orders</a>"#,
-                self.site()
+        self.frame(title, Showing::Other, "", || Ok(body.to_owned()))
+    }
+
+    /// Put a page together the way the Appearance screen says. With a page template, the shop
+    /// draws its own blocks in it for this very request, and FreyaCMS puts the page's markup
+    /// where the template's Content block is. `always` is shown either way. `standard` is the
+    /// page as the shop lays it out, left out when the template places those pieces itself.
+    fn frame(&self, title: &str, showing: Showing, always: &str, standard: impl FnOnce() -> Res<String>) -> Res<Value> {
+        let ctx = &self.req.ctx;
+        let look = Appearance::load()?;
+        let scene = Scene {
+            ctx,
+            live: true,
+            product: match showing {
+                Showing::Product(product) => Some(product),
+                _ => None,
+            },
+            listing: match showing {
+                Showing::Catalog(listing) => Some(listing),
+                _ => None,
+            },
+            cart_count: Some(cart::open(self.req, false)?.map(|cart| cart.count()).unwrap_or(0)),
+            signed_in: self.req.user_id().is_some(),
+        };
+
+        let template = Some(showing.template(&look)).filter(|id| *id > 0);
+        let own_blocks = template.and_then(host::template_blocks);
+        let mut page = json!({ "title": title });
+
+        let (with_bar, placed) = match &own_blocks {
+            Some(own) => {
+                let mut drawn = Map::new();
+                for block in own {
+                    drawn.insert(
+                        text(block, "id").to_owned(),
+                        json!(blocks::render(&scene, text(block, "block"), &block["data"])?),
+                    );
+                }
+                page["template"] = json!(template);
+                page["blocks"] = Value::Object(drawn);
+
+                (
+                    look.shop_bar && !own.iter().any(|block| text(block, "block") == "shop_menu"),
+                    own.iter().any(|block| showing.is_placed_by(block)),
+                )
+            }
+            None => {
+                page["width"] = json!("wide");
+                page["show_header"] = json!(look.show_header);
+                page["show_navigation"] = json!(look.show_navigation);
+                page["show_footer"] = json!(look.show_footer);
+
+                (look.shop_bar, false)
+            }
+        };
+
+        let bar = if with_bar {
+            views::bar(
+                ctx,
+                &views::Bar {
+                    categories: &[],
+                    account: scene.signed_in,
+                    cart: true,
+                    count: scene.cart_count,
+                },
             )
         } else {
             String::new()
         };
-
-        let html = format!(
-            r#"<div class="shop-shell"><nav class="shop-nav" aria-label="Shop"><a class="shop-nav-link" href="{site}">Shop</a>{account}<a class="shop-nav-link shop-nav-cart" href="{site}/cart">Cart <span class="shop-nav-count">{count}</span></a></nav>{error}{notice}{body}</div>"#,
-            site = self.site(),
-            error = views::notice("error", self.flash["error"].as_str().unwrap_or_default()),
-            notice = views::notice("success", self.flash["notice"].as_str().unwrap_or_default()),
+        let body = format!(
+            "{bar}{}{}{always}{}",
+            views::notice("error", self.flash["error"].as_str().unwrap_or_default()),
+            views::notice("success", self.flash["notice"].as_str().unwrap_or_default()),
+            if placed { String::new() } else { standard()? },
         );
+        page["html"] = json!(if body.is_empty() {
+            body
+        } else {
+            format!(r#"<div class="shop-shell">{body}</div>"#)
+        });
 
-        Ok(json!({ "page": { "title": title, "html": html, "width": "wide" } }))
+        let mut menus = Map::new();
+        if look.navigation_menu > 0 {
+            menus.insert("primary".into(), json!(look.navigation_menu));
+            menus.insert("mobile".into(), json!(look.navigation_menu));
+        }
+        if look.footer_menu > 0 {
+            menus.insert("footer".into(), json!(look.footer_menu));
+        }
+        page["menus"] = Value::Object(menus);
+
+        Ok(json!({ "page": page }))
     }
 
     /// Count the visitor once a day, so the dashboard can say how many of them bought something.
@@ -90,166 +218,27 @@ impl Store<'_> {
         Ok(())
     }
 
-    fn listing(&mut self, taxonomy: Option<(&'static str, &'static str, &'static str)>) -> Res<Value> {
+    fn listing(&mut self, taxonomy: Option<Taxonomy>) -> Res<Value> {
         let ctx = &self.req.ctx;
-        let site = self.site();
 
         let term = match taxonomy {
-            Some((terms, _, _)) => match table(terms).eq("slug", self.req.param("slug")).first()? {
-                Some(term) => Some(term),
+            Some(taxonomy) => match table(taxonomy.table()).eq("slug", self.req.param("slug")).first()? {
+                Some(term) => Some((taxonomy, term)),
                 None => return Ok(status(404)),
             },
             None => None,
         };
-        let within = match (taxonomy, &term) {
-            (Some((_, links, column)), Some(term)) => Some(catalog::linked_products(links, column, int(term, "id"))?),
-            _ => None,
-        };
-
-        let search: String = self
-            .req
-            .query("q")
-            .chars()
-            .filter(|c| !matches!(c, '%' | '_'))
-            .take(80)
-            .collect();
-        let search = search.trim().to_owned();
-        let sort = self.req.query("sort");
-        let per_page = ctx.settings.number("products_per_page", 12).clamp(1, 60) as u64;
-        let page = self.req.page();
-
-        let matching = || -> Query {
-            let mut query = table("products").eq("status", "active");
-            if let Some(ids) = &within {
-                query = query.within("id", ids.clone());
-            }
-            if !search.is_empty() {
-                let pattern = format!("%{search}%");
-                query = query.any(vec![
-                    json!(["name", "like", pattern]),
-                    json!(["summary", "like", pattern]),
-                    json!(["sku", "=", search]),
-                ]);
-            }
-
-            query
-        };
-
-        let total = matching().count()?.max(0) as u64;
-        let pages = total.div_ceil(per_page).max(1);
-        let ordered = match sort {
-            "price_asc" => matching().order("price", "asc"),
-            "price_desc" => matching().order("price", "desc"),
-            "name" => matching().order("name", "asc"),
-            "newest" => matching().order("id", "desc"),
-            _ => matching().order("featured", "desc").order("id", "desc"),
-        };
-        let products = ordered.limit(per_page).offset((page - 1) * per_page).get()?;
+        let listing = Listing::load(ctx, term, self.req.query("q"), self.req.query("sort"), self.req.page())?;
 
         self.count_visit()?;
 
-        let here = match (&term, taxonomy) {
-            (Some(term), Some((terms, _, _))) => {
-                let path = if terms == "tags" { "tag" } else { "category" };
-                format!("{site}/{path}/{}", text(term, "slug"))
-            }
-            _ => site.to_owned(),
-        };
-
-        let chips: String = table("categories")
-            .order("position", "asc")
-            .order("name", "asc")
-            .get()?
-            .iter()
-            .map(|category| {
-                let current = taxonomy.is_some_and(|(terms, _, _)| terms == "categories")
-                    && term.as_ref().is_some_and(|term| int(term, "id") == int(category, "id"));
-                format!(
-                    r#"<a class="shop-chip{}" href="{site}/category/{}">{}</a>"#,
-                    if current { " shop-chip-current" } else { "" },
-                    escape(text(category, "slug")),
-                    escape(text(category, "name")),
-                )
-            })
-            .collect();
-        let chips = if chips.is_empty() {
-            chips
-        } else {
-            format!(
-                r#"<p class="shop-chips"><a class="shop-chip{}" href="{site}">All</a>{chips}</p>"#,
-                if term.is_none() { " shop-chip-current" } else { "" }
-            )
-        };
-
-        let option = |value: &str, label: &str| {
-            format!(
-                r#"<option value="{value}"{}>{label}</option>"#,
-                if sort == value { " selected" } else { "" }
-            )
-        };
-        let toolbar = format!(
-            r#"<form class="shop-toolbar" method="get" action="{here}"><input class="shop-input shop-search" type="search" name="q" value="{q}" placeholder="Search products" aria-label="Search products"><select class="shop-input" name="sort" aria-label="Sort by" data-autosubmit>{}{}{}{}{}</select><button class="shop-button" type="submit">Search</button></form>"#,
-            option("", "Featured"),
-            option("newest", "Newest"),
-            option("price_asc", "Price: low to high"),
-            option("price_desc", "Price: high to low"),
-            option("name", "Name"),
-            here = escape(&here),
-            q = escape(&search),
-        );
-
-        let results = if products.is_empty() {
-            r#"<p class="shop-empty">No products found.</p>"#.to_owned()
-        } else {
-            views::grid(ctx, &products)?
-        };
-
-        let link = |to: u64, label: &str| {
-            format!(
-                r#"<a class="shop-button" href="{}?page={to}&sort={}&q={}">{label}</a>"#,
-                escape(&here),
-                encode(sort),
-                encode(&search)
-            )
-        };
-        let pager = if pages > 1 {
-            format!(
-                r#"<nav class="shop-pager" aria-label="Pages">{}<span class="shop-pager-status">Page {page} of {pages}</span>{}</nav>"#,
-                if page > 1 {
-                    link(page - 1, "← Previous")
-                } else {
-                    String::new()
-                },
-                if page < pages {
-                    link(page + 1, "Next →")
-                } else {
-                    String::new()
-                },
-            )
-        } else {
-            String::new()
-        };
-
-        let intro = match term.as_ref().map(|term| text(term, "description")) {
-            Some(description) if !description.is_empty() => {
-                format!(r#"<p class="shop-intro">{}</p>"#, escape(description))
-            }
-            _ => String::new(),
-        };
-
-        let title = match &term {
-            Some(term) => text(term, "name").to_owned(),
-            None => ctx.settings.text("catalog_title", "Shop"),
-        };
-        let mut output = self.page(&title, &format!("{chips}{intro}{toolbar}{results}{pager}"))?;
-        output["page"]["canonical"] = json!(here);
-        output["page"]["noindex"] = json!(!search.is_empty());
-        if let Some(description) = term
-            .as_ref()
-            .map(|term| text(term, "description"))
-            .filter(|text| !text.is_empty())
-        {
-            output["page"]["description"] = json!(truncate(description, 300));
+        let mut output = self.frame(&listing.title(ctx), Showing::Catalog(&listing), "", || {
+            listing.standard(ctx)
+        })?;
+        output["page"]["canonical"] = json!(listing.here);
+        output["page"]["noindex"] = json!(!listing.search.is_empty());
+        if !listing.description().is_empty() {
+            output["page"]["description"] = json!(truncate(listing.description(), 300));
         }
 
         Ok(output)
@@ -273,23 +262,13 @@ impl Store<'_> {
         } else {
             views::notice("error", "This product is not on sale yet. Only you can see this page.")
         };
-        let article = match product["post_id"].as_i64().filter(|id| *id > 0) {
-            Some(post_id) => host::posts()
-                .iter()
-                .find(|post| post["id"].as_i64() == Some(post_id))
-                .map(|post| {
-                    format!(
-                        r#"<p class="shop-product-article"><a href="{}">Read more: {}</a></p>"#,
-                        escape(post["path"].as_str().unwrap_or_default()),
-                        escape(post["title"].as_str().unwrap_or_default()),
-                    )
-                })
-                .unwrap_or_default(),
-            None => String::new(),
-        };
-
-        let body = format!("{draft}{}{article}", views::product(ctx, &product, false)?);
-        let mut output = self.page(text(&product, "name"), &body)?;
+        let mut output = self.frame(text(&product, "name"), Showing::Product(&product), &draft, || {
+            Ok(format!(
+                "{}{}",
+                views::product(ctx, &product, false)?,
+                views::article(&product)
+            ))
+        })?;
 
         let price = catalog::price(ctx, &product, None);
         let url = catalog::product_url(ctx, &product);

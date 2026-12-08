@@ -138,6 +138,8 @@ export interface PluginHooks {
     sitemap: boolean;
     /** Whether the plugin prepares its data when it is turned on and after each update. */
     upgrade?: boolean;
+    /** Whether the plugin offers its pages to the menu builder. */
+    menu_links?: boolean;
 }
 
 export interface PluginSummary {
@@ -326,6 +328,18 @@ export interface PageChrome {
     show_header: boolean;
     show_navigation: boolean;
     show_footer: boolean;
+}
+
+/** The frame a plugin chose for one of its pages, with the menus it shows in place of the site's. */
+export interface PluginPageChrome extends PageChrome {
+    menus: Partial<Record<MenuLocation, MenuNode[]>>;
+}
+
+/** Links a plugin offers to the menu builder, such as a shop's categories. */
+export interface PluginLinkGroup {
+    plugin: string;
+    label: string;
+    links: { label: string; url: string }[];
 }
 
 export interface PageLayout extends PageChrome {

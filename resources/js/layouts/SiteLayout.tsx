@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Toast from '@/components/Toast';
 import { useI18n } from '@/i18n';
 import { cn } from '@/lib/utils';
-import type { MenuNode, PageChrome, SharedProps } from '@/types';
+import type { MenuNode, PageChrome, PluginPageChrome, SharedProps } from '@/types';
 
 export const siteFonts: Record<string, string> = {
     sans: 'font-sans',
@@ -90,9 +90,16 @@ function MobileMenu({ nodes, onNavigate }: { nodes: MenuNode[]; onNavigate: () =
     );
 }
 
-/** The frame comes from `chrome` when given, otherwise from the page being shown. */
+/** The frame comes from `chrome` when given, otherwise from the page being shown: a post, or a plugin's page. */
 export default function SiteLayout({ children, chrome }: { children: ReactNode; chrome?: PageChrome }) {
-    const { site, menus, auth, post, plugins } = usePage<SharedProps & { post?: Partial<PageChrome> }>().props;
+    const {
+        site,
+        menus: siteMenus,
+        auth,
+        post,
+        plugins,
+        chrome: pluginChrome,
+    } = usePage<SharedProps & { post?: Partial<PageChrome>; chrome?: Partial<PluginPageChrome> }>().props;
     const { t } = useI18n();
     const [open, setOpen] = useState(false);
     const scripts = (plugins?.scripts ?? []).join('\n');
@@ -111,7 +118,8 @@ export default function SiteLayout({ children, chrome }: { children: ReactNode; 
         }
     }, [scripts]);
 
-    const frame = chrome ?? post;
+    const frame = chrome ?? pluginChrome ?? post;
+    const menus = { ...siteMenus, ...pluginChrome?.menus };
     const showHeader = frame?.show_header ?? true;
     const showNavigation = frame?.show_navigation ?? true;
     const showFooter = frame?.show_footer ?? true;
