@@ -25,6 +25,7 @@ impl inertia::Middleware for HandleInertiaRequests {
             "settings": request.can(SitePolicy::manage_settings, ()).await?,
             "appearance": request.can(SitePolicy::manage_appearance, ()).await?,
             "users": request.can(SitePolicy::manage_users, ()).await?,
+            "plugins": request.can(SitePolicy::manage_plugins, ()).await?,
         });
 
         Ok(props! {

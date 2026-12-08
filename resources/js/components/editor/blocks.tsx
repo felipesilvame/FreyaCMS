@@ -1,13 +1,28 @@
+import { useEffect, useRef, useState } from 'react';
 import { RenderedBlock } from '@/components/BlockRenderer';
+import PluginFields from '@/components/PluginFields';
 import { Button, Checkbox, Field, Input, Select, Textarea } from '@/components/ui';
 import { useI18n } from '@/i18n';
+import { postJson } from '@/lib/http';
 import { cn, newId } from '@/lib/utils';
-import type { Block, BlockType, ButtonAlign, ButtonVariant, ContentBlock } from '@/types';
+import type {
+    Block,
+    BlockType,
+    ButtonAlign,
+    ButtonVariant,
+    ContentBlock,
+    PluginBlock,
+    PluginBlockType,
+    PluginValues,
+} from '@/types';
 import InlineText from './InlineText';
 import RichText from './RichText';
 import { MAX_COLUMNS, withColumnCount } from './tree';
 
-export const blockTypes: BlockType[] = [
+/** The block types FreyaCMS ships with. Plugins add theirs through `PluginBlockType`. */
+export type BuiltinBlockType = Exclude<BlockType, 'plugin'>;
+
+export const blockTypes: BuiltinBlockType[] = [
     'paragraph',
     'heading',
     'image',
@@ -33,9 +48,27 @@ export const blockIcons: Record<BlockType, string> = {
     embed: '▶',
     html: '#',
     separator: '—',
+    plugin: '⧉',
 };
 
-export function blankBlock(type: BlockType, buttonText: string): Block {
+/** The plugin block type a block belongs to, when its plugin is installed and turned on. */
+export function pluginTypeOf(block: PluginBlock, plugins: PluginBlockType[]): PluginBlockType | undefined {
+    return plugins.find((type) => type.plugin === block.plugin && type.type === block.block);
+}
+
+export function blankPluginBlock(type: PluginBlockType): PluginBlock {
+    return {
+        type: 'plugin',
+        id: newId(),
+        plugin: type.plugin,
+        block: type.type,
+        version: type.version,
+        data: structuredClone(type.defaults),
+        html: '',
+    };
+}
+
+export function blankBlock(type: BuiltinBlockType, buttonText: string): Block {
     const id = newId();
 
     switch (type) {
@@ -101,11 +134,13 @@ export function BlockContent({
     selected,
     onChange,
     onPickImage,
+    plugins,
 }: {
     block: ContentBlock;
     selected: boolean;
     onChange: (block: ContentBlock) => void;
     onPickImage: () => void;
+    plugins: PluginBlockType[];
 }) {
     const { t } = useI18n();
 
@@ -242,7 +277,76 @@ export function BlockContent({
             );
         case 'separator':
             return <RenderedBlock block={block} />;
+        case 'plugin':
+            return <PluginContent block={block} type={pluginTypeOf(block, plugins)} onChange={onChange} />;
     }
+}
+
+interface Preview {
+    html: string | null;
+    data: PluginValues | null;
+    error: string | null;
+}
+
+/**
+ * A plugin block as the plugin renders it. Its fields are edited in the sidebar, and each change asks the
+ * server to run the plugin again, so the canvas always shows sanitized HTML and never runs plugin code.
+ */
+function PluginContent({
+    block,
+    type,
+    onChange,
+}: {
+    block: PluginBlock;
+    type: PluginBlockType | undefined;
+    onChange: (block: ContentBlock) => void;
+}) {
+    const { t } = useI18n();
+    const [error, setError] = useState<string | null>(null);
+    const latest = useRef(block);
+    latest.current = block;
+    const data = JSON.stringify(block.data);
+
+    useEffect(() => {
+        if (!type) return;
+
+        let cancelled = false;
+        const timer = window.setTimeout(() => {
+            postJson<Preview>(`/admin/plugins/${block.plugin}/preview`, { block: block.block, data: JSON.parse(data) })
+                .then((preview) => {
+                    if (cancelled) return;
+                    setError(preview.error);
+
+                    if (preview.html !== null && preview.html !== latest.current.html) {
+                        onChange({ ...latest.current, html: preview.html, version: type.version });
+                    }
+                })
+                .catch((reason: unknown) => {
+                    if (!cancelled) setError(reason instanceof Error ? reason.message : String(reason));
+                });
+        }, 350);
+
+        return () => {
+            cancelled = true;
+            window.clearTimeout(timer);
+        };
+        // Only the block's data decides when to render again; `onChange` changes identity on every edit.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [data, block.plugin, block.block, type?.version]);
+
+    return (
+        <div className={cn(!type && 'opacity-60')}>
+            {block.html.trim() ? (
+                <div className="pointer-events-none">
+                    <RenderedBlock block={block} />
+                </div>
+            ) : (
+                <Placeholder label={type ? `${type.label}: ${t('editor.plugin.empty')}` : block.block} />
+            )}
+            {!type && <p className="editor-chrome mt-1 text-xs text-amber-700">{t('editor.plugin.unavailable')}</p>}
+            {error && <p className="editor-chrome mt-1 text-xs text-red-600">{t('editor.plugin.failed', { error })}</p>}
+        </div>
+    );
 }
 
 function ListContent({
@@ -293,10 +397,12 @@ export function BlockSettings({
     block,
     onChange,
     onPickImage,
+    plugins,
 }: {
     block: Block;
     onChange: (block: Block) => void;
     onPickImage: () => void;
+    plugins: PluginBlockType[];
 }) {
     const { t } = useI18n();
 
@@ -414,6 +520,19 @@ export function BlockSettings({
             );
         case 'separator':
             return <p className="text-xs text-slate-500">{t('editor.blocks.separator.hint')}</p>;
+        case 'plugin': {
+            const type = pluginTypeOf(block, plugins);
+
+            return type ? (
+                <PluginFields
+                    fields={type.fields}
+                    values={block.data}
+                    onChange={(data) => onChange({ ...block, data })}
+                />
+            ) : (
+                <p className="text-xs text-amber-700">{t('editor.plugin.unavailable')}</p>
+            );
+        }
         case 'columns':
             return (
                 <Field label={t('editor.column_count')} hint={t('editor.column_count_hint')}>

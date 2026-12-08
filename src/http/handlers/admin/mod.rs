@@ -4,6 +4,7 @@ pub mod dashboard;
 pub mod media;
 pub mod menus;
 pub mod pages;
+pub mod plugins;
 pub mod posts;
 pub mod profile;
 pub mod settings;

@@ -2,9 +2,11 @@ use laravel::inertia;
 use laravel::model::create;
 use laravel::prelude::*;
 use laravel::validation::{ValidRequest, invalid};
+use serde_json::json;
 
-use crate::actions::blocks;
+use crate::actions::{blocks, plugins};
 use crate::models::{Comment, CommentStatus, Post, SiteSettings, User};
+use crate::support::plugins::PluginEvent;
 use crate::support::trans;
 
 #[laravel::input]
@@ -58,7 +60,7 @@ pub async fn store(post: Post, input: ValidRequest<StoreComment>) -> laravel::Re
         CommentStatus::Pending
     };
 
-    create!(Comment {
+    let comment = create!(Comment {
         post: &post,
         user_id: user.as_ref().map(|user| user.id),
         parent_id: form.parent_id,
@@ -74,6 +76,17 @@ pub async fn store(post: Post, input: ValidRequest<StoreComment>) -> laravel::Re
         ip_address: request.ip().to_string(),
     })
     .await?;
+
+    // Plugins hear about the comment, but never the commenter's email or address...
+    let payload = json!({
+        "id": comment.id,
+        "post_id": post.id,
+        "post_title": post.title,
+        "author_name": comment.author_name,
+        "body": comment.body,
+        "status": comment.status,
+    });
+    plugins::announce(PluginEvent::CommentCreated, payload).await;
 
     let message = match status {
         CommentStatus::Approved => "Thanks! Your comment is live.",

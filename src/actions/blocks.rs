@@ -7,6 +7,8 @@ use std::collections::HashSet;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
+use crate::support::plugins::manifest;
+
 pub const MAX_BLOCKS: usize = 500;
 pub const MAX_COLUMNS: usize = 3;
 
@@ -85,6 +87,18 @@ pub enum Block {
     Columns {
         id: String,
         columns: Vec<Column>,
+    },
+    /// A block type added by a plugin. `html` is what the plugin rendered when the block was last saved.
+    Plugin {
+        id: String,
+        plugin: String,
+        block: String,
+        #[serde(default, deserialize_with = "text")]
+        version: String,
+        #[serde(default)]
+        data: Value,
+        #[serde(default, deserialize_with = "text")]
+        html: String,
     },
 }
 
@@ -249,6 +263,31 @@ fn sanitize_block(block: Block) -> Block {
             full_width,
         },
         Block::Separator { id } => Block::Separator { id },
+        Block::Plugin {
+            id,
+            plugin,
+            block,
+            version,
+            data,
+            html,
+        } => {
+            // These three end up in class names and URLs, so anything but a plain name is dropped...
+            let plugin = if manifest::is_slug(&plugin) {
+                plugin
+            } else {
+                String::new()
+            };
+            let name = |c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.' | '+');
+
+            Block::Plugin {
+                html: clean_plugin_html(&html, &plugin),
+                id,
+                block: block.chars().filter(|c| name(*c)).take(64).collect(),
+                version: version.chars().filter(|c| name(*c)).take(64).collect(),
+                plugin,
+                data,
+            }
+        }
         Block::Columns { id, columns } => Block::Columns {
             id,
             columns: columns
@@ -312,48 +351,88 @@ pub fn clean_formatted(html: &str) -> String {
         .to_string()
 }
 
+const RICH_TAGS: [&str; 33] = [
+    "a",
+    "b",
+    "strong",
+    "i",
+    "em",
+    "u",
+    "s",
+    "code",
+    "br",
+    "mark",
+    "sub",
+    "sup",
+    "p",
+    "h2",
+    "h3",
+    "h4",
+    "ul",
+    "ol",
+    "li",
+    "blockquote",
+    "pre",
+    "img",
+    "figure",
+    "figcaption",
+    "table",
+    "thead",
+    "tbody",
+    "tr",
+    "th",
+    "td",
+    "hr",
+    "span",
+    "div",
+];
+
 /// Block-level markup for the raw HTML block, still without scripts, styles, or event handlers.
 pub fn clean_rich(html: &str) -> String {
-    let tags: HashSet<&str> = [
-        "a",
-        "b",
-        "strong",
-        "i",
-        "em",
-        "u",
-        "s",
-        "code",
-        "br",
-        "mark",
-        "sub",
-        "sup",
-        "p",
-        "h2",
-        "h3",
-        "h4",
-        "ul",
-        "ol",
-        "li",
-        "blockquote",
-        "pre",
-        "img",
-        "figure",
-        "figcaption",
-        "table",
-        "thead",
-        "tbody",
-        "tr",
-        "th",
-        "td",
-        "hr",
-        "span",
-        "div",
-    ]
-    .into_iter()
-    .collect();
+    let tags: HashSet<&str> = RICH_TAGS.into_iter().collect();
 
     sanitizer(tags).clean(html).to_string()
 }
+
+/// What a plugin's block may render: the raw HTML block's tags, plus classes named after the plugin
+/// (`<slug>-…`) and a few layout-safe inline styles, so its `style.css` can target its own markup.
+pub fn clean_plugin_html(html: &str, slug: &str) -> String {
+    let tags: HashSet<&str> = RICH_TAGS.into_iter().collect();
+    let prefix = format!("{slug}-");
+
+    sanitizer(tags)
+        .add_generic_attributes(["class", "style"])
+        .filter_style_properties(PLUGIN_STYLES.into_iter().collect())
+        .attribute_filter(move |_, attribute, value| match attribute {
+            "class" => {
+                let classes: Vec<&str> = value
+                    .split_whitespace()
+                    .filter(|class| class.starts_with(&prefix))
+                    .collect();
+                (!classes.is_empty()).then(|| classes.join(" ").into())
+            }
+            _ => Some(value.into()),
+        })
+        .clean(html)
+        .to_string()
+}
+
+const PLUGIN_STYLES: [&str; 14] = [
+    "color",
+    "background-color",
+    "font-size",
+    "font-weight",
+    "font-style",
+    "text-align",
+    "text-decoration",
+    "border-color",
+    "border-width",
+    "border-style",
+    "border-radius",
+    "padding",
+    "margin",
+    "width",
+];
 
 fn sanitizer<'a>(tags: HashSet<&'a str>) -> ammonia::Builder<'a> {
     let mut builder = ammonia::Builder::new();
@@ -426,7 +505,7 @@ pub fn plain_text(blocks: &[Block]) -> String {
 
     for block in blocks {
         let piece = match block {
-            Block::Paragraph { html, .. } | Block::Html { html, .. } => {
+            Block::Paragraph { html, .. } | Block::Html { html, .. } | Block::Plugin { html, .. } => {
                 strip_tags(html).split_whitespace().collect::<Vec<_>>().join(" ")
             }
             Block::Heading { text, .. } | Block::Quote { text, .. } | Block::Button { text, .. } => text.clone(),

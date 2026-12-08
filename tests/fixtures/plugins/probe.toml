@@ -1,0 +1,30 @@
+slug = "probe"
+name = "Probe"
+version = "1.0.0"
+author = "Tests"
+api = 1
+
+[permissions]
+storage = true
+
+[hooks]
+post_saving = true
+settings_saved = true
+events = ["post.published", "comment.created", "media.uploaded"]
+
+[[blocks]]
+type = "echo"
+label = "Echo"
+fields = [{ name = "text", kind = "text" }]
+
+[[blocks]]
+type = "spin"
+label = "Spin"
+
+[[blocks]]
+type = "silent"
+label = "Silent"
+
+[[settings]]
+name = "suffix"
+kind = "text"

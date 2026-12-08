@@ -7,9 +7,11 @@ use laravel::prelude::*;
 use laravel::storage;
 use laravel::validation::{ValidRequest, invalid};
 use serde::Serialize;
+use serde_json::json;
 
-use crate::actions::images;
+use crate::actions::{images, plugins};
 use crate::models::{Media, MediaKind, MediaPolicy, User};
+use crate::support::plugins::PluginEvent;
 use crate::support::trans;
 
 #[laravel::query]
@@ -147,6 +149,15 @@ pub async fn store(
         alt: form.alt,
     })
     .await?;
+
+    let payload = json!({
+        "id": media.id,
+        "kind": media.kind,
+        "mime_type": media.mime_type,
+        "file_name": media.file_name,
+        "url": laravel::url::to(&media.url()),
+    });
+    plugins::announce(PluginEvent::MediaUploaded, payload).await;
 
     if request.wants_json() {
         return Ok(Json(media).into_response());

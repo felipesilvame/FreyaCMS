@@ -113,4 +113,8 @@ impl SitePolicy {
     pub fn manage_users(_user: &User) -> bool {
         false
     }
+
+    pub fn manage_plugins(_user: &User) -> bool {
+        false
+    }
 }
