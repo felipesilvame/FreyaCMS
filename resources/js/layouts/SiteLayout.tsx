@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { useState } from 'react';
 import { useI18n } from '@/i18n';
 import { cn } from '@/lib/utils';
-import type { MenuNode, PageLayout, SharedProps } from '@/types';
+import type { MenuNode, PageChrome, SharedProps } from '@/types';
 
 export const siteFonts: Record<string, string> = {
     sans: 'font-sans',
@@ -89,14 +89,16 @@ function MobileMenu({ nodes, onNavigate }: { nodes: MenuNode[]; onNavigate: () =
     );
 }
 
-export default function SiteLayout({ children }: { children: ReactNode }) {
-    const { site, menus, auth, post } = usePage<SharedProps & { post?: Partial<PageLayout> }>().props;
+/** The frame comes from `chrome` when given, otherwise from the page being shown. */
+export default function SiteLayout({ children, chrome }: { children: ReactNode; chrome?: PageChrome }) {
+    const { site, menus, auth, post } = usePage<SharedProps & { post?: Partial<PageChrome> }>().props;
     const { t } = useI18n();
     const [open, setOpen] = useState(false);
 
-    const showHeader = post?.show_header ?? true;
-    const showNavigation = post?.show_navigation ?? true;
-    const showFooter = post?.show_footer ?? true;
+    const frame = chrome ?? post;
+    const showHeader = frame?.show_header ?? true;
+    const showNavigation = frame?.show_navigation ?? true;
+    const showFooter = frame?.show_footer ?? true;
 
     const primary = menus.primary ?? [];
     const mobile = menus.mobile ?? primary;

@@ -141,10 +141,13 @@ export type Block = ContentBlock | ColumnsBlock;
 
 export type BlockType = Block['type'];
 
-export interface PageLayout {
+export interface PageChrome {
     show_header: boolean;
     show_navigation: boolean;
     show_footer: boolean;
+}
+
+export interface PageLayout extends PageChrome {
     show_title: boolean;
     content_width: ContentWidth;
 }
@@ -273,6 +276,7 @@ export interface SiteSettings {
     show_author: boolean;
     footer_text: string;
     registration_enabled: boolean;
+    error_pages: { client: PageChrome; server: PageChrome };
 }
 
 export interface Permissions {

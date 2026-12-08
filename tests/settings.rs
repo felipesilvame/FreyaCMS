@@ -102,3 +102,42 @@ async fn themes_change_the_look_without_touching_content(app: Application) -> la
 
     Ok(())
 }
+
+#[laravel::test]
+async fn only_published_pages_can_become_the_front_page(app: Application) -> laravel::Result<()> {
+    let admin = User::factory().administrator().create().await?;
+    let about = create!(Post::factory().page().published() { author: &admin, title: "About" }).await?;
+    let draft = create!(Post::factory().page() { author: &admin, title: "Work in progress" }).await?;
+    create!(Post::factory().published() { author: &admin, title: "A blog post" }).await?;
+
+    app.get("/admin/settings")
+        .acting_as(&admin)
+        .await
+        .assert_inertia()
+        .has_count("pages", 1)
+        .equals("pages.0.title", "About");
+
+    let settings =
+        |front_page_id: u64| json!({ "site_title": "Site", "posts_per_page": 10, "front_page_id": front_page_id });
+
+    app.put("/admin/settings")
+        .acting_as(&admin)
+        .json(settings(draft.id))
+        .await
+        .assert_unprocessable()
+        .assert_invalid(&["front_page_id"]);
+
+    app.put("/admin/settings")
+        .acting_as(&admin)
+        .json(settings(about.id))
+        .await
+        .assert_redirect();
+
+    app.get("/")
+        .await
+        .assert_inertia()
+        .component("Site/Post")
+        .equals("post.title", "About");
+
+    Ok(())
+}

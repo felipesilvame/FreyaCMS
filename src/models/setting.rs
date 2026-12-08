@@ -36,6 +36,34 @@ pub struct SiteSettings {
     pub show_author: bool,
     pub footer_text: String,
     pub registration_enabled: bool,
+    pub error_pages: ErrorPages,
+}
+
+/// Which parts of the site's frame surround a page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PageChrome {
+    pub show_header: bool,
+    pub show_navigation: bool,
+    pub show_footer: bool,
+}
+
+impl Default for PageChrome {
+    fn default() -> Self {
+        Self {
+            show_header: true,
+            show_navigation: true,
+            show_footer: true,
+        }
+    }
+}
+
+/// The frame around error pages, chosen separately for the visitor's mistakes (4xx) and ours (5xx).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ErrorPages {
+    pub client: PageChrome,
+    pub server: PageChrome,
 }
 
 impl Default for SiteSettings {
@@ -54,6 +82,7 @@ impl Default for SiteSettings {
             show_author: true,
             footer_text: String::new(),
             registration_enabled: true,
+            error_pages: ErrorPages::default(),
         }
     }
 }

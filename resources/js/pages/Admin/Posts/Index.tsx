@@ -25,7 +25,7 @@ const tabs: { key: 'all' | PostStatus; label: MessageKey }[] = [
 ];
 
 export default function Index({ posts, counts, filters, kind }: Props) {
-    const { auth } = usePage<SharedProps>().props;
+    const { auth, site } = usePage<SharedProps>().props;
     const { t, formatDate } = useI18n();
     const base = kind === 'page' ? '/admin/pages' : '/admin/posts';
     const [query, setQuery] = useState(filters.q);
@@ -121,6 +121,11 @@ export default function Index({ posts, counts, filters, kind }: Props) {
                                         >
                                             {post.title}
                                         </Link>
+                                        {post.kind === 'page' && post.id === site.front_page_id && (
+                                            <span className="ml-2 rounded bg-slate-100 px-1.5 py-0.5 text-xs font-medium text-slate-600">
+                                                {t('settings.front_page')}
+                                            </span>
+                                        )}
                                         <p className="text-xs text-slate-400">
                                             /{post.kind === 'page' ? '' : 'blog/'}
                                             {post.slug}

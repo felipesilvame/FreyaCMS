@@ -1,9 +1,9 @@
 import { useForm, usePage } from '@inertiajs/react';
-import { Button, Card, Field, Input, PageHeader, Textarea } from '@/components/ui';
+import { Button, Card, Checkbox, Field, Input, PageHeader, Textarea } from '@/components/ui';
 import { useI18n } from '@/i18n';
 import AdminLayout from '@/layouts/AdminLayout';
 import { cn } from '@/lib/utils';
-import type { FontName, SharedProps, ThemeName } from '@/types';
+import type { FontName, PageChrome, SharedProps, ThemeName } from '@/types';
 
 interface Props {
     themes: { name: ThemeName }[];
@@ -15,6 +15,10 @@ const fonts: { value: FontName; className: string }[] = [
     { value: 'mono', className: 'font-mono' },
 ];
 
+type ErrorClass = 'client' | 'server';
+
+const chromeParts: (keyof PageChrome)[] = ['show_header', 'show_navigation', 'show_footer'];
+
 export default function Show({ themes }: Props) {
     const { site } = usePage<SharedProps>().props;
     const { t } = useI18n();
@@ -24,7 +28,14 @@ export default function Show({ themes }: Props) {
         accent_color: site.accent_color,
         font: site.font,
         footer_text: site.footer_text,
+        error_pages: site.error_pages,
     });
+
+    const toggleChrome = (errorClass: ErrorClass, part: keyof PageChrome, shown: boolean) =>
+        setData('error_pages', {
+            ...data.error_pages,
+            [errorClass]: { ...data.error_pages[errorClass], [part]: shown },
+        });
 
     const { data, setData, errors, processing } = form;
 
@@ -129,6 +140,28 @@ export default function Show({ themes }: Props) {
                         rows={2}
                     />
                 </Field>
+            </Card>
+
+            <Card title={t('theme.error_pages')}>
+                <p className="mb-4 text-sm text-slate-500">{t('theme.error_pages_hint')}</p>
+                <div className="grid gap-6 sm:grid-cols-2">
+                    {(['client', 'server'] as const).map((errorClass) => (
+                        <fieldset key={errorClass} className="flex flex-col gap-3">
+                            <legend className="text-sm font-semibold text-slate-900">
+                                {t(`theme.${errorClass}_errors`)}
+                            </legend>
+                            <p className="-mt-2 text-xs text-slate-500">{t(`theme.${errorClass}_errors_hint`)}</p>
+                            {chromeParts.map((part) => (
+                                <Checkbox
+                                    key={part}
+                                    label={t(`posts.layout.${part}`)}
+                                    checked={data.error_pages[errorClass][part]}
+                                    onChange={(event) => toggleChrome(errorClass, part, event.target.checked)}
+                                />
+                            ))}
+                        </fieldset>
+                    ))}
+                </div>
             </Card>
 
             <div>

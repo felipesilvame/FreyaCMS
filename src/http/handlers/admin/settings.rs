@@ -2,7 +2,7 @@ use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use serde_json::json;
 
-use crate::models::{Post, PostKind, PostStatus, SitePolicy, SiteSettings, User};
+use crate::models::{Post, PostKind, SitePolicy, SiteSettings, User};
 use crate::support::trans;
 
 #[laravel::input]
@@ -24,7 +24,7 @@ pub struct UpdateSettings {
     pub registration_enabled: bool,
     #[serde(default)]
     pub show_author: bool,
-    #[validate(exists(Post::id, filter = Post::kind.eq(PostKind::Page)))]
+    #[validate(exists(Post::id, filter = Post::of_kind(PostKind::Page) & Post::is_published()))]
     pub front_page_id: Option<u64>,
 }
 
@@ -32,12 +32,12 @@ pub async fn show(Authenticated(user): Authenticated<User>) -> laravel::Result<P
     user.authorize(SitePolicy::manage_settings, ()).await?;
 
     let pages = Post::query()
-        .filter(Post::of_kind(PostKind::Page) & Post::status.ne(PostStatus::Trash))
+        .filter(Post::of_kind(PostKind::Page) & Post::is_published())
         .order_by(Post::title)
         .get()
         .await?
         .into_iter()
-        .map(|page| json!({ "id": page.id, "title": page.title, "status": page.status }))
+        .map(|page| json!({ "id": page.id, "title": page.title, "slug": page.slug }))
         .collect::<Vec<_>>();
 
     Ok(inertia::render("Admin/Settings/Show", props! { pages }))
