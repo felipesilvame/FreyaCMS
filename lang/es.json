@@ -64,6 +64,8 @@
         "(and :count more errors)": "(y :count errores más)",
         ":name :version installed. Review its permissions and turn it on.": ":name :version instalado. Revisa sus permisos y actívalo.",
         "That archive is a different plugin.": "Ese archivo es de otro plugin.",
+        ":name updated to :version, but it could not prepare its data, so it was turned off. Turn it on to try again.": ":name actualizado a :version, pero no pudo preparar sus datos, así que quedó desactivado. Actívalo para intentarlo de nuevo.",
+        ":name could not prepare its data, so it stays turned off: :reason": ":name no pudo preparar sus datos, así que sigue desactivado: :reason",
         ":name updated to :version. It asks for new permissions, so it was turned off until you approve them.": ":name actualizado a :version. Pide permisos nuevos, así que quedó desactivado hasta que los apruebes.",
         ":name updated to :version.": ":name actualizado a :version.",
         "Plugin deleted.": "Plugin eliminado.",
@@ -263,5 +265,9 @@
         "A post can hold at most :max blocks.": "Una entrada puede tener como máximo :max bloques.",
         "A columns block holds between 1 and 3 columns.": "Un bloque de columnas tiene entre 1 y 3 columnas.",
         "Columns can't be placed inside other columns.": "Las columnas no se pueden colocar dentro de otras columnas."
-    }
+    },
+    "Webhook added.": "Webhook añadido.",
+    "Webhook updated.": "Webhook actualizado.",
+    "Webhook deleted.": "Webhook eliminado.",
+    "Enter a full https:// address.": "Introduce una dirección https:// completa."
 }

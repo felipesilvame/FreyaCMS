@@ -175,17 +175,46 @@ function PluginCard({ plugin }: { plugin: PluginSummary }) {
         if (file) router.post(base, { _method: 'put', file }, { ...options, forceFormData: true });
     };
 
-    const events = plugin.hooks.events
-        .map((event) => t(`plugins.events.${event.replace('.', '_')}` as MessageKey))
-        .join(', ');
+    // The site's own events have friendly names; another plugin's event is shown as it is written.
+    const eventName = (event: string) => {
+        const key = `plugins.events.${event.replace('.', '_')}` as MessageKey;
+        const name = t(key);
+
+        return name === key ? event : name;
+    };
+    const schedule = plugin.hooks.schedule ?? [];
 
     const permissions = [
-        plugin.permissions.http.length > 0 &&
-            t('plugins.permission_http', { hosts: plugin.permissions.http.join(', ') }),
-        plugin.permissions.storage && t('plugins.permission_storage'),
-        plugin.hooks.post_saving && t('plugins.permission_post_saving'),
-        plugin.hooks.events.length > 0 && t('plugins.permission_events', { events }),
-    ].filter((line): line is string => Boolean(line));
+        plugin.permissions.scripts && { text: t('plugins.permission_scripts'), strong: true },
+        plugin.permissions.http.length > 0 && {
+            text: t('plugins.permission_http', { hosts: plugin.permissions.http.join(', ') }),
+        },
+        plugin.permissions.storage && { text: t('plugins.permission_storage') },
+        plugin.permissions.database && { text: t('plugins.permission_database', { count: plugin.tables }) },
+        plugin.permissions.mail && { text: t('plugins.permission_mail') },
+        plugin.mount && { text: t('plugins.permission_mount', { path: plugin.mount }) },
+        plugin.capabilities.length > 0 && {
+            text: t('plugins.permission_screens', { capabilities: plugin.capabilities.join(', ') }),
+        },
+        plugin.roles.length > 0 && { text: t('plugins.permission_roles', { roles: plugin.roles.join(', ') }) },
+        plugin.hooks.post_saving && { text: t('plugins.permission_post_saving') },
+        plugin.hooks.events.length > 0 && {
+            text: t('plugins.permission_events', { events: plugin.hooks.events.map(eventName).join(', ') }),
+        },
+        (plugin.hooks.filters ?? []).length > 0 && {
+            text: t('plugins.permission_filters', { filters: plugin.hooks.filters.join(', ') }),
+        },
+        schedule.length > 0 && {
+            text: t(schedule.includes('hourly') ? 'plugins.permission_hourly' : 'plugins.permission_daily'),
+        },
+        plugin.hooks.sitemap && { text: t('plugins.permission_sitemap') },
+        plugin.hooks.upgrade && { text: t('plugins.permission_upgrade') },
+        plugin.emits.length > 0 && {
+            text: t('plugins.permission_emits', {
+                events: plugin.emits.map((event) => `${plugin.slug}.${event}`).join(', '),
+            }),
+        },
+    ].filter((line): line is { text: string; strong?: boolean } => Boolean(line));
 
     const status = plugin.enabled ? 'on' : plugin.needs_approval ? 'needs_approval' : 'off';
 
@@ -242,6 +271,14 @@ function PluginCard({ plugin }: { plugin: PluginSummary }) {
                             {plugin.needs_approval ? t('plugins.approve') : t('plugins.enable')}
                         </Button>
                     )}
+                    {plugin.home && (
+                        <Link
+                            href={plugin.home}
+                            className="inline-flex items-center rounded-md border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                        >
+                            {t('plugins.open')}
+                        </Link>
+                    )}
                     {plugin.has_settings && (
                         <Link
                             href={`${base}/settings`}
@@ -262,7 +299,9 @@ function PluginCard({ plugin }: { plugin: PluginSummary }) {
                 ) : (
                     <ul className="mt-1 list-disc pl-5 text-slate-700">
                         {permissions.map((line) => (
-                            <li key={line}>{line}</li>
+                            <li key={line.text} className={cn(line.strong && 'font-semibold text-red-700')}>
+                                {line.text}
+                            </li>
                         ))}
                     </ul>
                 )}

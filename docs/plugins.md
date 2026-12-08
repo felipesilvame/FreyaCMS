@@ -1,9 +1,12 @@
 # Plugins
 
-Plugins add block types and behaviour to FreyaCMS without rebuilding it. A plugin is a WebAssembly module
-(`plugin.wasm`) plus a manifest (`plugin.toml`). FreyaCMS runs it with [Extism](https://extism.org) in a
-sandbox: capped memory and time, no file system, no database, and network access only to hosts an
-administrator approved.
+Plugins add block types, pages, admin screens and behaviour to FreyaCMS without rebuilding it. A plugin is a
+WebAssembly module (`plugin.wasm`) plus a manifest (`plugin.toml`). FreyaCMS runs it with
+[Extism](https://extism.org) in a sandbox: capped memory and time, no file system, no access to the site's
+own tables, and network access only to hosts an administrator approved.
+
+A small plugin adds a block (`plugins-src/callout/`). A large one adds a whole feature: `plugins-src/shop/`
+is a store with its own tables, pages, admin screens, roles and API, and `plugins-src/demopay/` extends it.
 
 - [Managing plugins](#managing-plugins)
 - [What a plugin can do](#what-a-plugin-can-do)
@@ -11,6 +14,8 @@ administrator approved.
 - [The manifest](#the-manifest)
 - [Hooks](#hooks)
 - [Host functions](#host-functions)
+- [Larger plugins (API 2)](#larger-plugins-api-2)
+- [Webhooks and the REST API](#webhooks-and-the-rest-api)
 - [Packaging and publishing](#packaging-and-publishing)
 - [How it is built](#how-it-is-built)
 
@@ -57,7 +62,7 @@ release has a `.zip` or `.tar.gz` asset, that is the package. Otherwise FreyaCMS
 **Validation.** Nothing is written to `plugins/` until the whole package passes:
 
 1. The archive is at most 24 MB, has no absolute paths, `..` segments or links, and (for uploads and
-   release assets) contains only `plugin.toml`, `plugin.wasm`, `icon.svg`, `style.css`, `README.md` and `LICENSE`.
+   release assets) contains only `plugin.toml`, `plugin.wasm`, `icon.svg`, `style.css`, `script.js`, `README.md` and `LICENSE`.
 2. The manifest parses, targets a supported `api` version, and declares only known field kinds and events.
 3. `plugin.wasm` compiles and exports every hook the manifest declares. It is not run.
 4. `style.css` only contains plain rules and `@media` blocks, and is rewritten so every selector is scoped
@@ -78,10 +83,20 @@ The folder is `plugins/` by default. Set `PLUGINS_ROOT` to move it, and make sur
 | Offer a settings form | `[[settings]]` in the manifest | No |
 | Call an external API | `permissions.http` lists the allowed hosts | Yes |
 | Remember data between calls | `permissions.storage` and the `kv_get` / `kv_set` host functions | Yes |
+| Keep its own database tables | `[[tables]]` and `permissions.database` | Yes |
+| Serve pages, admin screens and an API | `[[routes]]` and a `handle_request` export | Shown on the plugin's card |
+| Add roles and capabilities | `[[capabilities]]` and `[[roles]]` | No |
+| Send email | `permissions.mail` | Yes |
+| Announce events, and let other plugins change its values | `emits` and `filter.apply` | No |
+| Run on a schedule | `hooks.schedule` | Shown on the plugin's card |
+| Seed and migrate its own data | `hooks.upgrade` and an `on_upgrade` export | Shown on the plugin's card |
+| Run its own JavaScript for visitors | `script.js` and `permissions.scripts` | Yes |
 
-A plugin cannot run JavaScript in the admin or on the site. Block HTML is sanitized with the same rules as
-the built-in HTML block, plus classes that start with the plugin's slug (`callout-box`) and a short list of
-inline styles.
+The last eight need `api = 2`, and are described under [Larger plugins](#larger-plugins-api-2).
+
+A plugin never runs JavaScript in the admin, and runs it on the site only with the `scripts` permission.
+Block HTML is sanitized with the same rules as the built-in HTML block, plus classes that start with the
+plugin's slug (`callout-box`) and a short list of inline styles.
 
 ## Writing a plugin
 
@@ -138,7 +153,7 @@ name = "Pricing table"
 version = "1.2.0"               # semantic version; updates must be higher
 author = "Jane Doe"
 description = "Plans side by side."
-api = 1                         # the plugin API version this plugin targets
+api = 1                         # the plugin API version this plugin targets: 1, or 2 for larger plugins
 
 [permissions]
 http = ["api.example.com"]      # bare host names the plugin may call
@@ -251,6 +266,273 @@ extern "ExtismHost" {
 
 HTTP requests use the PDK's own `http::request`, and only reach hosts listed in `permissions.http`.
 
+## Larger plugins (API 2)
+
+With `api = 2` a plugin can own data, answer requests and work with other plugins. Everything is still
+declared in the manifest, checked at install time, and approved by an administrator.
+
+```toml
+api = 2
+mount = "shop"                    # the plugin's public pages live under /shop
+emits = ["order.paid"]            # events it announces, seen by others as shop.order.paid
+
+[permissions]
+database = true
+mail = true
+
+[hooks]
+schedule = ["hourly", "daily"]    # runs the on_schedule export
+sitemap = true                    # runs the sitemap export
+upgrade = true                    # runs the on_upgrade export when turned on and after each update
+events = ["post.published"]       # the site's events, or another plugin's: "shop.order.paid"
+filters = ["shop.payment_methods"]  # another plugin's filters this one answers, in on_filter
+
+[[tables]]
+name = "products"                 # created as px_shop__products, with id, created_at and updated_at
+columns = [
+    { name = "name", type = "string" },
+    { name = "price", type = "integer" },
+    { name = "details", type = "json", nullable = true },
+]
+unique = [["name"]]
+indexes = [["price"]]
+
+[[capabilities]]
+name = "manage_catalog"
+label = "Manage products"
+roles = ["editor"]                # site roles that have it; administrators always do
+
+[[roles]]
+name = "catalog_editor"           # given to users under Users → Edit, stored as shop:catalog_editor
+label = "Catalog editor"
+capabilities = ["manage_catalog"]
+
+[[admin_menu]]
+label = "Products"
+path = "/products"
+capability = "manage_catalog"
+
+[[routes]]
+name = "product"
+area = "site"                     # /shop/product/{slug}
+path = "/product/{slug}"
+
+[[routes]]
+name = "products.update"
+area = "admin"                    # /admin/x/shop/products/{id}
+method = "POST"
+path = "/products/{id}"
+capability = "manage_catalog"
+
+[[routes]]
+name = "api.products"
+area = "api"                      # /api/x/shop/products
+path = "/products"
+
+[[blocks]]
+type = "product"
+label = "Product"
+dynamic = true                    # rendered for every visitor instead of once on save (limit: 500 ms)
+fields = [{ name = "product", kind = "reference", table = "products", display = "name" }]
+```
+
+### Tables
+
+Column types are `string` (up to 255 characters, the only text that can be indexed), `text`, `integer`,
+`boolean` and `json`. Money is an integer in the minor unit. Timestamps are integers (Unix seconds).
+
+Turning the plugin on creates the tables. An update adds new tables, columns and indexes, and never drops or
+retypes anything. Deleting the plugin drops them.
+
+### Seeding and migrating data
+
+There are no migration files. The manifest says what the tables look like, and the `on_upgrade` export
+(`hooks.upgrade = true`) moves the data: it seeds a new install and converts what an older version stored.
+It runs after the tables are in place, with:
+
+```json
+{ "from": "1.0.0", "to": "1.1.0", "settings": { }, "plugin": { "slug": "shop", "version": "1.1.0" } }
+```
+
+| When | `from` |
+| --- | --- |
+| The plugin is turned on for the first time | `null` |
+| An enabled plugin is updated to a higher version | The version its data was last prepared for |
+| A plugin updated while turned off is turned on | The same, so versions skipped in between are covered by one call |
+| Going back to the earlier version | Not called. The data stays as the newer version left it. |
+
+```rust
+#[plugin_fn]
+pub fn on_upgrade(Json(input): Json<Value>) -> FnResult<Json<Value>> {
+    match input["from"].as_str() {
+        None => seed_defaults()?,              // a first install
+        Some("1.0.0") => split_full_names()?,  // what 1.0.0 stored, in the shape 1.1.0 reads
+        Some(_) => {}
+    }
+
+    Ok(Json(json!({})))
+}
+```
+
+The step runs once per version, in one transaction, with a limit of 60 s and 5,000 host operations. If it
+fails, times out or returns `{ "error": "…" }`, nothing it wrote is kept and the plugin is turned off with
+that message. Turning it on runs the step again, so write every step to be safe to repeat. Prefer one
+`db.update` over many rows to a loop over each row.
+
+### Requests
+
+One export, `handle_request`, answers every route. Limit: 10 s. It receives:
+
+```json
+{ "route": "product", "area": "site", "method": "GET", "path": "/product/blue-shirt",
+  "params": { "slug": "blue-shirt" }, "query": { "size": "m" }, "input": { },
+  "user": { "id": 3, "name": "Ada", "email": "…", "role": "editor", "capabilities": ["manage_catalog"] },
+  "visitor": "k3j…", "session": { }, "settings": { }, "locale": "en",
+  "plugin": { "slug": "shop", "version": "1.0.0", "site": "/shop", "admin": "/admin/x/shop", "api": "/api/x/shop" } }
+```
+
+| Area | URL | Who reaches it | Extra input |
+| --- | --- | --- | --- |
+| `site` | `/<mount>/…`, GET or POST | Everyone, or signed-in users with `auth = true`. POST is protected against request forgery. | `visitor` (a stable id for this browser), `session` |
+| `admin` | `/admin/x/<slug>/…` | Signed-in users holding the route's `capability` | `session` |
+| `api` | `/api/x/<slug>/…` | Anyone: the plugin checks its own keys | `body`, `bearer`, `headers`, `ip`. No session. |
+
+A site route at `/` is served at `/<mount>`. A path that matches no route is a 404, and the wrong method a 405.
+
+What the plugin returns decides the response:
+
+| Return | Response |
+| --- | --- |
+| `{ "page": { "title", "html", "description", "image", "schema", "canonical", "noindex", "width" } }` | A page in the site's theme (site routes) |
+| `{ "admin": { "title", "view": [ … ] } }` | An admin screen (admin routes) |
+| `{ "redirect": "/shop/cart" }` | A redirect, to a path on this site or an `https://` address |
+| `{ "json": { … } }` | JSON |
+| `{ "body": "…", "content_type": "text/csv", "download": "orders.csv" }` | A text file |
+| `{ "errors": { "email": "Enter an email." } }` | Validation errors, shown on the form that was submitted |
+
+Any of them can add `"status"`, `"flash"` (a message shown once), `"session"` (replaces the plugin's
+session bag, up to 8 KB) and `"rollback": true`.
+
+**Site pages** are HTML, sanitized like a block but allowing forms: `form`, `input`, `select`, `textarea`
+and `button`, with actions inside the plugin's own mount. `data-autosubmit` on a field submits its form when
+it changes, and `data-confirm="Sure?"` asks first. Forms are submitted without a full page load.
+
+**Admin screens** are data, not markup. The admin draws them with its own components, so plugin screens look
+and behave like the rest of the admin. A screen is `{ title, subtitle, back, tabs, actions, view }`, where
+`view` is a list of components:
+
+| Component | Shows |
+| --- | --- |
+| `notice` | A message: `tone`, `title`, `text` |
+| `stats` | Figures: `items` of `{ label, value, hint, tone, href }` |
+| `chart` | Bars or a line: `points` of `{ label, value, display }` |
+| `table` | `columns`, `rows` of `{ id, cells, actions }`, with `filters`, `pagination` and `empty` |
+| `form` | `action`, `fields`, `values`, `submit`. Field kinds: `text`, `textarea`, `number`, `money`, `email`, `url`, `date`, `datetime`, `select`, `checkboxes`, `toggle`, `image`, `images`, `file`, `hidden`, `heading`, `rows` |
+| `details` | Label and value pairs |
+| `actions` | Buttons: links, or posts with `action`, `method`, `data` and `confirm` |
+| `columns`, `card` | Layout around other components |
+| `html` | Sanitized markup, for what the others can't show |
+
+A `file` field (`accept`, `max_kb`) reads a text file in the browser and sends its contents as the field's
+value, which is how the shop takes a CSV. `plugins-src/shop/src/admin/ui.rs` has a small builder for each
+component.
+
+### Host operations
+
+API 2 adds one host function, `host_call(request) -> answer`, that carries every operation as JSON and
+answers `{ "ok": … }` or `{ "error": "…" }`.
+
+| `op` | Request | Needs |
+| --- | --- | --- |
+| `db.select` | `table`, `where`, `order`, `limit` (up to 1,000 rows), `offset` | `database` |
+| `db.aggregate` | `table`, `where`, `select` of `{ fn: count \| count_distinct \| sum \| min \| max, column, as }`, `group` | `database` |
+| `db.insert` | `table`, `values`, and `on_conflict: "ignore"` to skip duplicates | `database` |
+| `db.update` | `table`, `where`, `set` and/or `increment` | `database` |
+| `db.delete` | `table`, `where` | `database` |
+| `mail.send` | `to`, `subject`, `html` (up to 10 per call) | `mail` |
+| `event.emit` | `event` (one the manifest `emits`), `payload` | |
+| `filter.apply` | `name`, `value`: passes the value through the plugins that answer `<slug>.<name>` | |
+| `posts.list` | The site's published posts and pages | |
+| `random.token` | A 40-character secret for links | |
+| `log` | `message` | |
+
+Conditions are `["price", ">=", 1000]`, `["sku", "in", ["A", "B"]]`, `["sale_price", "null"]`, and
+`{ "or": [ … ] }`. There is no SQL: table and column names are checked against the manifest and every value is
+bound. An update or delete without conditions needs `"all": true`.
+
+**Transactions.** Every call of a plugin with the `database` permission runs in one transaction. If the
+plugin fails, or returns `"rollback": true`, nothing it wrote is kept (its key/value store included), and
+emails and events it queued are not sent. `increment` changes a number inside the statement, so a guarded update can't be undercut:
+
+```json
+{ "op": "db.update", "table": "products", "where": [["id", "=", 7], ["stock", ">=", 2]], "increment": { "stock": -2 } }
+```
+
+answers `{ "affected": 0 }` when someone else took the last units first.
+
+### Working with other plugins
+
+**Events.** `event.emit` announces `order.paid` as `shop.order.paid`. Plugins that list it under
+`hooks.events` get it in `on_event`, from the queue, and so do matching [webhooks](#webhooks-and-the-rest-api).
+
+**Filters** let other plugins change a value while it is being worked out: the payment methods on offer,
+the shipping rates for an address.
+
+```rust
+// In the shop: ask whoever is listening.
+let offered = filter("payment_methods", json!({ "methods": [], "total": 5500 }));
+
+// In another plugin, with hooks.filters = ["shop.payment_methods"]:
+#[plugin_fn]
+pub fn on_filter(Json(input): Json<Value>) -> FnResult<Json<Value>> {
+    let mut value = input["value"].clone();
+    value["methods"].as_array_mut().unwrap().push(json!({ "id": "acme", "label": "Card" }));
+
+    Ok(Json(json!({ "value": value })))
+}
+```
+
+Plugins answer in the order they were installed. One that fails or runs past 5 s is skipped. A plugin
+answering a filter can't apply filters of its own.
+
+### Other hooks
+
+| Export | Runs | Receives | Returns |
+| --- | --- | --- | --- |
+| `on_schedule` | Hourly or daily, from the queue. Limit: 20 s. | `{ "task": "hourly", "settings" }` | Nothing |
+| `sitemap` | When `/sitemap.xml` is built | `{ "settings" }` | `{ "urls": [{ "path": "/shop/product/x", "updated_at": 1765000000 }] }`, paths inside the mount |
+| `on_filter` | When another plugin applies a filter this one answers | `{ "filter", "value", "settings" }` | `{ "value": … }` |
+| `on_upgrade` | When turned on for the first time, and once for each higher version. Limit: 60 s. | `{ "from", "to", "settings" }` | `{}`, or `{ "error": "…" }` to stop |
+
+## Webhooks and the REST API
+
+**Webhooks** (Admin → Webhooks, for administrators) tell another system about events: the site's own
+(`post.published`, `comment.created`, `media.uploaded`, `user.registered`) and those plugins announce
+(`shop.order.paid`). A webhook lists event names, where a trailing `*` matches the rest: `shop.order.*`, or
+`*` for everything.
+
+Each delivery is a `POST` of `{ "event", "sent_at", "payload" }` with two headers:
+
+| Header | Value |
+| --- | --- |
+| `X-Freya-Event` | The event's name |
+| `X-Freya-Signature` | `sha256=` and the HMAC-SHA256 of the exact body, keyed with the webhook's secret |
+
+The receiver should compute the same signature and compare before trusting the body. A delivery that fails is
+retried three times over half an hour, and a webhook that fails 20 times in a row is turned off.
+
+**The REST API** is read-only JSON for headless front ends and integrations, limited to 120 requests a minute:
+
+| Request | Answers |
+| --- | --- |
+| `GET /api/v1/site` | Title, tagline, URL and theme |
+| `GET /api/v1/posts?q=&category=&tag=&per_page=&page=` | Published posts, paginated |
+| `GET /api/v1/posts/{slug}` | One post with its blocks and plain text |
+| `GET /api/v1/pages`, `GET /api/v1/pages/{slug}` | Published pages |
+| `GET /api/v1/categories`, `GET /api/v1/tags`, `GET /api/v1/menus` | Taxonomies and menus |
+
+Plugins add their own endpoints under `/api/x/<slug>/`.
+
 ## Packaging and publishing
 
 A package is an archive with the plugin's files at its root or inside one folder:
@@ -259,7 +541,8 @@ A package is an archive with the plugin's files at its root or inside one folder
 plugin.toml     required
 plugin.wasm     required
 icon.svg        optional, shown on the Plugins screen
-style.css       optional, scoped to the plugin's blocks
+style.css       optional, scoped to the plugin's blocks and pages
+script.js       optional, served to visitors only with the scripts permission
 README.md       optional
 LICENSE         optional
 ```
@@ -273,10 +556,16 @@ Site owners then install it with `owner/name`.
 | --- | --- |
 | Manifest, archive checks, CSS scoping, the sandbox | `src/support/plugins/` |
 | Rendering, hooks, events, field cleaning | `src/actions/plugins/mod.rs`, `fields.rs` |
+| Plugin tables and the structured queries on them | `src/actions/plugins/database.rs` |
+| Host operations: mail, events, filters | `src/actions/plugins/host.rs` |
+| Plugin routes: pages, admin screens, API | `src/actions/plugins/requests.rs`, `src/http/handlers/plugins/`, `src/http/handlers/admin/plugins/screens.rs` |
+| Webhooks and the REST API | `src/actions/webhooks.rs`, `src/jobs/webhook_delivery.rs`, `src/http/handlers/api/` |
 | Install, update, roll back, GitHub download, folder discovery | `src/actions/plugins/install.rs` |
 | The `plugin:install` command | `src/console/plugin_install.rs` |
 | The `plugin` block variant and its sanitizer | `src/actions/blocks.rs` |
 | Queued event delivery and re-rendering after updates | `src/jobs/` |
 | Admin screens and the preview endpoint | `src/http/handlers/admin/plugins/`, `resources/js/pages/Admin/Plugins/` |
+| Drawing plugin pages and admin screens | `resources/js/pages/Site/PluginPage.tsx`, `resources/js/pages/Admin/Plugins/Screen.tsx`, `resources/js/components/PluginHtml.tsx` |
 | Editor support | `resources/js/components/editor/blocks.tsx`, `PluginFields.tsx` |
 | Tests, with a deliberately misbehaving plugin | `tests/plugins.rs`, `tests/plugin_install.rs`, `tests/fixtures/plugins/` |
+| The shop, end to end | `tests/shop.rs`, `tests/webhooks.rs`, `tests/api.rs` |

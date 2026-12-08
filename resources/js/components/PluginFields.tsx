@@ -118,6 +118,22 @@ function PluginFieldInput({
                     </Select>
                 </Field>
             );
+        case 'reference':
+            return (
+                <Field label={label} hint={hint} error={error}>
+                    <Select
+                        value={typeof value === 'number' ? String(value) : ''}
+                        onChange={(event) => onChange(event.target.value ? Number(event.target.value) : null)}
+                    >
+                        <option value="">{t('editor.plugin.choose_reference')}</option>
+                        {(field.choices ?? []).map((choice) => (
+                            <option key={choice.value} value={choice.value}>
+                                {choice.label}
+                            </option>
+                        ))}
+                    </Select>
+                </Field>
+            );
         case 'toggle':
             return (
                 <Checkbox

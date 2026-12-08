@@ -240,7 +240,7 @@ export default function PostPage({
                 )}
             </header>
 
-            <BlockRenderer blocks={post.blocks} />
+            <BlockRenderer blocks={post.blocks} interactive={!preview} />
 
             {!isPage && post.tags && post.tags.length > 0 && (
                 <footer className="mt-10 flex flex-wrap items-center gap-2 border-t border-site-border pt-6 text-sm">

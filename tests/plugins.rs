@@ -451,6 +451,86 @@ async fn updates_need_a_higher_version_and_new_permissions_need_approval(app: Ap
 }
 
 #[laravel::test]
+async fn a_plugin_prepares_its_data_once_for_each_version(app: Application) -> laravel::Result<()> {
+    storage::fake("plugins")?;
+    let admin = User::factory().administrator().create().await?;
+    let upgrading = MANIFEST
+        .replace("api = 1", "api = 2")
+        .replace("post_saving = true", "post_saving = true\nupgrade = true");
+    let activate = || app.post("/admin/plugins/probe/activation").acting_as(&admin);
+    let update = |version: &str| {
+        app.put("/admin/plugins/probe").acting_as(&admin).attach(
+            "file",
+            Attachment::from_data(package(&upgrading.replace("1.0.0", version)), "plugin.zip"),
+        )
+    };
+
+    // Installing runs nothing. The first step runs when the plugin is turned on, and only then.
+    upload(&app, &admin, package(&upgrading)).await.assert_redirect();
+    assert_eq!(stored("upgrades").await?, None);
+
+    activate().await.assert_redirect();
+    app.delete("/admin/plugins/probe/activation")
+        .acting_as(&admin)
+        .await
+        .assert_redirect();
+    activate().await.assert_redirect();
+    assert_eq!(stored("upgrades").await?.as_deref(), Some("new>1.0.0;"));
+
+    update("1.1.0").await.assert_redirect();
+    let mut plugin = Plugin::query().first().await?.expect("plugin");
+    assert_eq!(stored("upgrades").await?.as_deref(), Some("new>1.0.0;1.0.0>1.1.0;"));
+    assert_eq!((plugin.enabled, plugin.data_version.as_deref()), (true, Some("1.1.0")));
+
+    // A step that fails keeps nothing it wrote, and the plugin waits turned off until it passes.
+    app.put("/admin/plugins/probe/settings")
+        .acting_as(&admin)
+        .json(json!({ "settings": { "suffix": "fail-upgrade" } }))
+        .await
+        .assert_redirect();
+    update("1.2.0").await.assert_redirect();
+    activate().await.assert_invalid(&["plugin"]);
+
+    plugin.refresh().await?;
+    assert_eq!(plugin.version, "1.2.0");
+    assert_eq!((plugin.enabled, plugin.data_version.as_deref()), (false, Some("1.1.0")));
+    assert_eq!(stored("upgrades").await?.as_deref(), Some("new>1.0.0;1.0.0>1.1.0;"));
+
+    app.put("/admin/plugins/probe/settings")
+        .acting_as(&admin)
+        .json(json!({ "settings": { "suffix": "" } }))
+        .await
+        .assert_redirect();
+    activate().await.assert_redirect();
+
+    plugin.refresh().await?;
+    assert_eq!((plugin.enabled, plugin.data_version.as_deref()), (true, Some("1.2.0")));
+    assert_eq!(
+        stored("upgrades").await?.as_deref(),
+        Some("new>1.0.0;1.0.0>1.1.0;1.1.0>1.2.0;")
+    );
+
+    // Going back a version runs nothing, and the data stays as the newer version left it.
+    app.post("/admin/plugins/probe/rollback")
+        .acting_as(&admin)
+        .await
+        .assert_redirect();
+    activate().await.assert_redirect();
+
+    plugin.refresh().await?;
+    assert_eq!(
+        (plugin.version.as_str(), plugin.data_version.as_deref()),
+        ("1.1.0", Some("1.2.0"))
+    );
+    assert_eq!(
+        stored("upgrades").await?.as_deref(),
+        Some("new>1.0.0;1.0.0>1.1.0;1.1.0>1.2.0;")
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn deleting_a_plugin_removes_its_files_and_data_but_not_published_html(app: Application) -> laravel::Result<()> {
     let disk = storage::fake("plugins")?;
     let admin = User::factory().administrator().create().await?;

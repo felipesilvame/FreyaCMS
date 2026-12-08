@@ -1,3 +1,4 @@
+import PluginHtml from '@/components/PluginHtml';
 import { useI18n } from '@/i18n';
 import { cn } from '@/lib/utils';
 import type { Block, ButtonVariant } from '@/types';
@@ -29,18 +30,21 @@ export const columnGrid: Record<number, string> = {
     3: 'grid grid-cols-1 gap-8 @xl:grid-cols-2 @3xl:grid-cols-3',
 };
 
-/** Renders sanitized blocks as semantic HTML. The server strips unsafe markup before it is ever stored. */
-export default function BlockRenderer({ blocks }: { blocks: Block[] }) {
+/**
+ * Renders sanitized blocks as semantic HTML. The server strips unsafe markup before it is ever stored.
+ * Only the public site passes `interactive`: there a plugin's forms work, and everywhere else they do nothing.
+ */
+export default function BlockRenderer({ blocks, interactive = false }: { blocks: Block[]; interactive?: boolean }) {
     return (
         <div className="prose-blocks @container">
             {blocks.map((block) => (
-                <RenderedBlock key={block.id} block={block} />
+                <RenderedBlock key={block.id} block={block} interactive={interactive} />
             ))}
         </div>
     );
 }
 
-export function RenderedBlock({ block }: { block: Block }) {
+export function RenderedBlock({ block, interactive = false }: { block: Block; interactive?: boolean }) {
     const { t } = useI18n();
 
     switch (block.type) {
@@ -141,9 +145,10 @@ export function RenderedBlock({ block }: { block: Block }) {
                         href={`/plugins/${block.plugin}/style.css?v=${encodeURIComponent(block.version)}`}
                         precedence="default"
                     />
-                    <div
+                    <PluginHtml
                         className={`plugin-block plugin-${block.plugin}`}
-                        dangerouslySetInnerHTML={{ __html: block.html }}
+                        html={block.html}
+                        inert={!interactive}
                     />
                 </>
             );
@@ -153,7 +158,7 @@ export function RenderedBlock({ block }: { block: Block }) {
                     {block.columns.map((column) => (
                         <div key={column.id} className="block-column min-w-0">
                             {column.blocks.map((inner) => (
-                                <RenderedBlock key={inner.id} block={inner} />
+                                <RenderedBlock key={inner.id} block={inner} interactive={interactive} />
                             ))}
                         </div>
                     ))}

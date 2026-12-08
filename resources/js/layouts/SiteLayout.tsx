@@ -1,6 +1,7 @@
 import { Link, usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import Toast from '@/components/Toast';
 import { useI18n } from '@/i18n';
 import { cn } from '@/lib/utils';
 import type { MenuNode, PageChrome, SharedProps } from '@/types';
@@ -91,9 +92,24 @@ function MobileMenu({ nodes, onNavigate }: { nodes: MenuNode[]; onNavigate: () =
 
 /** The frame comes from `chrome` when given, otherwise from the page being shown. */
 export default function SiteLayout({ children, chrome }: { children: ReactNode; chrome?: PageChrome }) {
-    const { site, menus, auth, post } = usePage<SharedProps & { post?: Partial<PageChrome> }>().props;
+    const { site, menus, auth, post, plugins } = usePage<SharedProps & { post?: Partial<PageChrome> }>().props;
     const { t } = useI18n();
     const [open, setOpen] = useState(false);
+    const scripts = (plugins?.scripts ?? []).join('\n');
+
+    // Scripts of plugins the administrator allowed to run in visitors' browsers, each loaded once.
+    useEffect(() => {
+        for (const src of scripts.split('\n').filter(Boolean)) {
+            const loaded = Array.from(document.scripts).some((script) => script.getAttribute('src') === src);
+
+            if (!loaded) {
+                const script = document.createElement('script');
+                script.src = src;
+                script.defer = true;
+                document.head.appendChild(script);
+            }
+        }
+    }, [scripts]);
 
     const frame = chrome ?? post;
     const showHeader = frame?.show_header ?? true;
@@ -227,6 +243,8 @@ export default function SiteLayout({ children, chrome }: { children: ReactNode; 
                     </div>
                 </footer>
             )}
+
+            <Toast />
         </div>
     );
 }

@@ -16,6 +16,8 @@ export interface User {
     email: string;
     role: Role;
     bio: string | null;
+    /** Roles plugins added, each as `<plugin slug>:<role>`. */
+    plugin_roles?: string[] | null;
     email_verified_at: string | null;
     created_at: string;
     updated_at: string;
@@ -76,7 +78,8 @@ export type PluginFieldKind =
     | 'toggle'
     | 'number'
     | 'color'
-    | 'list';
+    | 'list'
+    | 'reference';
 
 export interface PluginField {
     name: string;
@@ -85,6 +88,8 @@ export interface PluginField {
     help: string;
     options: string[];
     fields: PluginField[];
+    /** Reference fields: the rows of the plugin's table the editor picks from. */
+    choices?: { value: number; label: string }[];
 }
 
 export type PluginScalar = string | number | boolean | null;
@@ -112,11 +117,27 @@ export interface PluginBlockType {
     hint: string;
     fields: PluginField[];
     defaults: PluginValues;
+    /** Rendered again for every visitor, instead of once when the post is saved. */
+    dynamic?: boolean;
 }
 
 export interface PluginPermissions {
     http: string[];
     storage: boolean;
+    database: boolean;
+    mail: boolean;
+    scripts: boolean;
+}
+
+export interface PluginHooks {
+    post_saving: boolean;
+    settings_saved: boolean;
+    events: string[];
+    filters: string[];
+    schedule: ('hourly' | 'daily')[];
+    sitemap: boolean;
+    /** Whether the plugin prepares its data when it is turned on and after each update. */
+    upgrade?: boolean;
 }
 
 export interface PluginSummary {
@@ -130,10 +151,169 @@ export interface PluginSummary {
     enabled: boolean;
     needs_approval: boolean;
     permissions: PluginPermissions;
-    hooks: { post_saving: boolean; settings_saved: boolean; events: string[] };
+    hooks: PluginHooks;
     blocks: string[];
     has_settings: boolean;
     previous_version: string | null;
+    /** Where the plugin's own pages live on the site, such as `/shop`. */
+    mount: string | null;
+    tables: number;
+    routes: number;
+    capabilities: string[];
+    roles: string[];
+    emits: string[];
+    /** The plugin's first admin screen, once it is turned on. */
+    home: string | null;
+}
+
+/** The links a plugin adds to the admin's sidebar, for the screens this user may open. */
+export interface PluginMenu {
+    plugin: string;
+    name: string;
+    items: { label: string; href: string }[];
+}
+
+/** A button on a plugin's admin screen: it either goes somewhere (`href`) or submits (`action`). */
+export interface ScreenAction {
+    label: string;
+    href?: string;
+    external?: boolean;
+    action?: string;
+    method?: ScreenMethod;
+    data?: Record<string, unknown>;
+    confirm?: string;
+    tone?: 'primary' | 'secondary' | 'danger';
+}
+
+export type ScreenMethod = 'post' | 'put' | 'patch' | 'delete';
+
+export type ScreenTone = 'neutral' | 'success' | 'warning' | 'danger' | 'info';
+
+export type ScreenCell =
+    | string
+    | number
+    | null
+    | { text: string; href?: string; tone?: ScreenTone; image?: string; hint?: string };
+
+export interface ScreenFilter {
+    name: string;
+    label: string;
+    kind: 'search' | 'select';
+    value: string;
+    options?: ScreenOption[];
+}
+
+export interface ScreenOption {
+    value: string;
+    label: string;
+}
+
+export interface ScreenField {
+    name: string;
+    label: string;
+    help?: string;
+    kind:
+        | 'text'
+        | 'textarea'
+        | 'number'
+        | 'money'
+        | 'email'
+        | 'url'
+        | 'date'
+        | 'datetime'
+        | 'select'
+        | 'checkboxes'
+        | 'toggle'
+        | 'image'
+        | 'images'
+        | 'file'
+        | 'hidden'
+        | 'heading'
+        | 'rows';
+    options?: ScreenOption[];
+    placeholder?: string;
+    required?: boolean;
+    min?: number;
+    max?: number;
+    step?: string;
+    /** In a two-column form, 2 takes the full width. */
+    span?: 1 | 2;
+    /** For `file`: what the picker offers, like `.csv,text/csv`, and the largest file it takes. */
+    accept?: string;
+    max_kb?: number;
+    /** For `rows`: the fields of each repeated row. */
+    fields?: ScreenField[];
+    add_label?: string;
+}
+
+export type ScreenValues = Record<string, unknown>;
+
+export interface ScreenTable {
+    type: 'table';
+    title?: string;
+    columns: { key: string; label: string; align?: 'left' | 'right' }[];
+    rows: { id: string | number; cells: Record<string, ScreenCell>; actions?: ScreenAction[] }[];
+    empty?: string;
+    filters?: ScreenFilter[];
+    pagination?: { page: number; pages: number; total: number };
+    actions?: ScreenAction[];
+}
+
+export interface ScreenForm {
+    type: 'form';
+    title?: string;
+    description?: string;
+    action: string;
+    method?: ScreenMethod;
+    submit?: string;
+    fields: ScreenField[];
+    values: ScreenValues;
+    columns?: 1 | 2;
+    danger?: ScreenAction;
+}
+
+export interface ScreenChart {
+    type: 'chart';
+    title?: string;
+    kind?: 'bar' | 'line';
+    points: { label: string; value: number; display?: string }[];
+}
+
+/** One piece of a plugin's admin screen. The plugin sends data, and the admin draws it. */
+export type ScreenComponent =
+    | { type: 'notice'; tone?: 'info' | 'success' | 'warning' | 'danger'; title?: string; text: string }
+    | {
+          type: 'stats';
+          items: { label: string; value: string; hint?: string; tone?: 'good' | 'bad' | 'neutral'; href?: string }[];
+      }
+    | ScreenChart
+    | ScreenTable
+    | ScreenForm
+    | { type: 'details'; title?: string; items: { label: string; value: ScreenCell }[] }
+    | { type: 'html'; title?: string; html: string }
+    | { type: 'actions'; items: ScreenAction[] }
+    | { type: 'columns'; columns: ScreenComponent[][] }
+    | { type: 'card'; title?: string; view: ScreenComponent[] };
+
+export interface Screen {
+    title: string;
+    subtitle?: string;
+    back?: { label: string; href: string };
+    tabs?: { label: string; href: string; active?: boolean }[];
+    actions?: ScreenAction[];
+    view: ScreenComponent[];
+}
+
+export interface Webhook {
+    id: number;
+    name: string;
+    url: string;
+    secret: string;
+    events: string[];
+    enabled: boolean;
+    last_status: number | null;
+    last_delivered_at: string | null;
+    failures: number;
 }
 
 export type ColumnsBlock = { type: 'columns'; id: string; columns: Column[] };
@@ -326,5 +506,6 @@ export interface SharedProps {
     menus: Partial<Record<MenuLocation, MenuNode[]>>;
     status: string | null;
     locale: Locale;
+    plugins: { menus: PluginMenu[]; scripts: string[] };
     [key: string]: unknown;
 }

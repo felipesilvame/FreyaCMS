@@ -1,5 +1,5 @@
 import { Form, Link } from '@inertiajs/react';
-import { Button, Card, Field, Input, PageHeader, Select } from '@/components/ui';
+import { Button, Card, Checkbox, Field, Input, PageHeader, Select } from '@/components/ui';
 import { useI18n } from '@/i18n';
 import AdminLayout from '@/layouts/AdminLayout';
 import type { Role, User } from '@/types';
@@ -7,10 +7,13 @@ import type { Role, User } from '@/types';
 interface Props {
     user: User | null;
     roles: { value: Role }[];
+    plugin_roles: { value: string; label: string; plugin: string }[];
 }
 
-export default function Edit({ user, roles }: Props) {
+export default function Edit({ user, roles, plugin_roles }: Props) {
     const { t } = useI18n();
+    const held = user?.plugin_roles ?? [];
+    const pluginNames = [...new Set(plugin_roles.map((role) => role.plugin))];
 
     return (
         <div className="max-w-2xl">
@@ -54,6 +57,35 @@ export default function Edit({ user, roles }: Props) {
                                     </li>
                                 ))}
                             </ul>
+                            {plugin_roles.length > 0 && (
+                                <fieldset className="flex flex-col gap-3">
+                                    <legend className="text-sm font-medium text-slate-700">
+                                        {t('users.plugin_roles')}
+                                    </legend>
+                                    <p className="text-xs text-slate-500">{t('users.plugin_roles_hint')}</p>
+                                    {pluginNames.map((name) => (
+                                        <div key={name} className="flex flex-col gap-2">
+                                            <p className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
+                                                {name}
+                                            </p>
+                                            {plugin_roles
+                                                .filter((role) => role.plugin === name)
+                                                .map((role) => (
+                                                    <Checkbox
+                                                        key={role.value}
+                                                        name="plugin_roles[]"
+                                                        value={role.value}
+                                                        label={role.label}
+                                                        defaultChecked={held.includes(role.value)}
+                                                    />
+                                                ))}
+                                        </div>
+                                    ))}
+                                    {errors.plugin_roles && (
+                                        <span className="text-xs text-red-600">{errors.plugin_roles}</span>
+                                    )}
+                                </fieldset>
+                            )}
                             <Field
                                 label={user ? t('users.new_password') : t('common.password')}
                                 hint={user ? t('users.keep_password_hint') : undefined}
