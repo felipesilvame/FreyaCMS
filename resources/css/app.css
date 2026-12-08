@@ -183,50 +183,24 @@
     margin-top: 0;
 }
 
-/* The editor's inline text fields keep rich formatting readable while typing. */
-.rich-input b,
-.rich-input strong {
-    font-weight: 600;
+.prose-blocks .block-column > * + * {
+    margin-top: 1.25em;
 }
 
-.rich-input a {
-    color: #2563eb;
-    text-decoration: underline;
+.prose-blocks .block-column > :first-child {
+    margin-top: 0;
 }
 
-.rich-input > * + * {
-    margin-top: 0.5em;
+/* Empty fields on the editor canvas show their hint in place, like Gutenberg's placeholders. */
+[contenteditable][data-placeholder]:empty::before {
+    content: attr(data-placeholder);
+    color: #94a3b8;
+    pointer-events: none;
 }
 
-.rich-input h2 {
-    font-size: 1.5em;
-    font-weight: 600;
-    line-height: 1.25;
-}
-
-.rich-input h3 {
-    font-size: 1.25em;
-    font-weight: 600;
-}
-
-.rich-input h4 {
-    font-size: 1.1em;
-    font-weight: 600;
-}
-
-.rich-input ul {
-    list-style: disc;
-    padding-left: 1.5em;
-}
-
-.rich-input ol {
-    list-style: decimal;
-    padding-left: 1.5em;
-}
-
-.rich-input blockquote {
-    border-left: 3px solid #cbd5e1;
-    padding-left: 1em;
-    font-style: italic;
-    color: #475569;
+/* Editor controls drawn inside the themed canvas keep the admin's look instead of the site's prose styles. */
+.prose-blocks .editor-chrome {
+    font-family: var(--font-sans);
+    font-style: normal;
+    line-height: 1.4;
 }

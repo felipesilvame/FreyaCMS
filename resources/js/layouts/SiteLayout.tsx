@@ -3,9 +3,9 @@ import type { ReactNode } from 'react';
 import { useState } from 'react';
 import { useI18n } from '@/i18n';
 import { cn } from '@/lib/utils';
-import type { MenuNode, SharedProps } from '@/types';
+import type { MenuNode, PageLayout, SharedProps } from '@/types';
 
-const fonts: Record<string, string> = {
+export const siteFonts: Record<string, string> = {
     sans: 'font-sans',
     serif: 'font-serif',
     mono: 'font-mono',
@@ -90,9 +90,13 @@ function MobileMenu({ nodes, onNavigate }: { nodes: MenuNode[]; onNavigate: () =
 }
 
 export default function SiteLayout({ children }: { children: ReactNode }) {
-    const { site, menus, auth } = usePage<SharedProps>().props;
+    const { site, menus, auth, post } = usePage<SharedProps & { post?: Partial<PageLayout> }>().props;
     const { t } = useI18n();
     const [open, setOpen] = useState(false);
+
+    const showHeader = post?.show_header ?? true;
+    const showNavigation = post?.show_navigation ?? true;
+    const showFooter = post?.show_footer ?? true;
 
     const primary = menus.primary ?? [];
     const mobile = menus.mobile ?? primary;
@@ -104,7 +108,7 @@ export default function SiteLayout({ children }: { children: ReactNode }) {
             style={{ '--accent': site.accent_color } as React.CSSProperties}
             className={cn(
                 'flex min-h-screen flex-col bg-site-bg text-site-fg antialiased',
-                fonts[site.font] ?? 'font-sans',
+                siteFonts[site.font] ?? 'font-sans',
             )}
         >
             <a
@@ -114,86 +118,113 @@ export default function SiteLayout({ children }: { children: ReactNode }) {
                 {t('site.skip_to_content')}
             </a>
 
-            <header className="border-b border-site-border">
-                <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-6 px-4 py-4 sm:px-6">
-                    <div>
-                        <Link href="/" className="text-xl font-semibold tracking-tight">
-                            {site.site_title}
-                        </Link>
-                        {site.tagline && <p className="text-xs text-site-muted">{site.tagline}</p>}
-                    </div>
-
-                    <div className="hidden md:block">
-                        <DesktopMenu nodes={primary} />
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                        {auth.user ? (
-                            <Link
-                                href="/admin"
-                                className="hidden rounded-md border border-site-border px-3 py-1.5 text-sm hover:bg-site-surface md:inline-flex"
-                            >
-                                {t('common.dashboard')}
-                            </Link>
-                        ) : (
-                            <Link href="/login" className="hidden text-sm text-site-muted hover:text-site-fg md:inline">
-                                {t('common.log_in')}
-                            </Link>
+            {(showHeader || showNavigation) && (
+                <header className="border-b border-site-border">
+                    <div
+                        className={cn(
+                            'mx-auto flex w-full max-w-6xl items-center gap-6 px-4 sm:px-6',
+                            showHeader ? 'justify-between py-4' : 'justify-center py-2',
                         )}
-                        <button
-                            type="button"
-                            className="rounded-md border border-site-border p-2 md:hidden"
-                            onClick={() => setOpen((value) => !value)}
-                            aria-expanded={open}
-                            aria-controls="mobile-menu"
-                            aria-label={t('site.toggle_menu')}
-                        >
-                            <span className="block h-0.5 w-5 bg-current" />
-                            <span className="mt-1 block h-0.5 w-5 bg-current" />
-                            <span className="mt-1 block h-0.5 w-5 bg-current" />
-                        </button>
-                    </div>
-                </div>
-
-                {open && (
-                    <nav
-                        id="mobile-menu"
-                        aria-label={t('site.mobile_menu')}
-                        className="border-t border-site-border px-4 py-3 md:hidden"
                     >
-                        <MobileMenu nodes={mobile} onNavigate={() => setOpen(false)} />
-                        <div className="mt-3 border-t border-site-border pt-3">
-                            {auth.user ? (
-                                <Link href="/admin" className="block px-3 py-2 text-sm" onClick={() => setOpen(false)}>
-                                    {t('common.dashboard')}
+                        {showHeader && (
+                            <div>
+                                <Link href="/" className="text-xl font-semibold tracking-tight">
+                                    {site.site_title}
                                 </Link>
-                            ) : (
-                                <Link href="/login" className="block px-3 py-2 text-sm" onClick={() => setOpen(false)}>
-                                    {t('common.log_in')}
-                                </Link>
+                                {site.tagline && <p className="text-xs text-site-muted">{site.tagline}</p>}
+                            </div>
+                        )}
+
+                        {showNavigation && (
+                            <div className="hidden md:block">
+                                <DesktopMenu nodes={primary} />
+                            </div>
+                        )}
+
+                        <div className="flex items-center gap-2">
+                            {showHeader &&
+                                (auth.user ? (
+                                    <Link
+                                        href="/admin"
+                                        className="hidden rounded-md border border-site-border px-3 py-1.5 text-sm hover:bg-site-surface md:inline-flex"
+                                    >
+                                        {t('common.dashboard')}
+                                    </Link>
+                                ) : (
+                                    <Link
+                                        href="/login"
+                                        className="hidden text-sm text-site-muted hover:text-site-fg md:inline"
+                                    >
+                                        {t('common.log_in')}
+                                    </Link>
+                                ))}
+                            {showNavigation && (
+                                <button
+                                    type="button"
+                                    className="rounded-md border border-site-border p-2 md:hidden"
+                                    onClick={() => setOpen((value) => !value)}
+                                    aria-expanded={open}
+                                    aria-controls="mobile-menu"
+                                    aria-label={t('site.toggle_menu')}
+                                >
+                                    <span className="block h-0.5 w-5 bg-current" />
+                                    <span className="mt-1 block h-0.5 w-5 bg-current" />
+                                    <span className="mt-1 block h-0.5 w-5 bg-current" />
+                                </button>
                             )}
                         </div>
-                    </nav>
-                )}
-            </header>
+                    </div>
+
+                    {showNavigation && open && (
+                        <nav
+                            id="mobile-menu"
+                            aria-label={t('site.mobile_menu')}
+                            className="border-t border-site-border px-4 py-3 md:hidden"
+                        >
+                            <MobileMenu nodes={mobile} onNavigate={() => setOpen(false)} />
+                            <div className="mt-3 border-t border-site-border pt-3">
+                                {auth.user ? (
+                                    <Link
+                                        href="/admin"
+                                        className="block px-3 py-2 text-sm"
+                                        onClick={() => setOpen(false)}
+                                    >
+                                        {t('common.dashboard')}
+                                    </Link>
+                                ) : (
+                                    <Link
+                                        href="/login"
+                                        className="block px-3 py-2 text-sm"
+                                        onClick={() => setOpen(false)}
+                                    >
+                                        {t('common.log_in')}
+                                    </Link>
+                                )}
+                            </div>
+                        </nav>
+                    )}
+                </header>
+            )}
 
             <main id="main" className="flex-1">
                 {children}
             </main>
 
-            <footer className="border-t border-site-border">
-                <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-6 text-sm text-site-muted sm:px-6">
-                    <p>{site.footer_text || `© ${new Date().getFullYear()} ${site.site_title}`}</p>
-                    <div className="flex flex-wrap items-center gap-4">
-                        {footer.map((node) => (
-                            <MenuLink key={node.id} node={node} className="hover:text-site-fg" />
-                        ))}
-                        <a href="/feed" className="hover:text-site-fg">
-                            RSS
-                        </a>
+            {showFooter && (
+                <footer className="border-t border-site-border">
+                    <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-6 text-sm text-site-muted sm:px-6">
+                        <p>{site.footer_text || `© ${new Date().getFullYear()} ${site.site_title}`}</p>
+                        <div className="flex flex-wrap items-center gap-4">
+                            {footer.map((node) => (
+                                <MenuLink key={node.id} node={node} className="hover:text-site-fg" />
+                            ))}
+                            <a href="/feed" className="hover:text-site-fg">
+                                RSS
+                            </a>
+                        </div>
                     </div>
-                </div>
-            </footer>
+                </footer>
+            )}
         </div>
     );
 }

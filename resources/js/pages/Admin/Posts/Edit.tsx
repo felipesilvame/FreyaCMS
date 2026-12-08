@@ -6,7 +6,7 @@ import { Badge, Button, Card, Checkbox, Field, Input, Select, Textarea } from '@
 import AdminLayout from '@/layouts/AdminLayout';
 import { useI18n } from '@/i18n';
 import { fromLocalInput, mediaUrl, slugify, toLocalInput } from '@/lib/utils';
-import type { Block, Category, Media, Post, PostKind, RequestedStatus, Tag } from '@/types';
+import type { Block, Category, ContentWidth, Media, PageLayout, Post, PostKind, RequestedStatus, Tag } from '@/types';
 
 interface Props {
     post: Post | null;
@@ -17,7 +17,7 @@ interface Props {
     revisions_count: number;
 }
 
-interface FormData {
+interface FormData extends PageLayout {
     title: string;
     slug: string;
     excerpt: string;
@@ -45,6 +45,7 @@ export default function Edit({ post, kind, categories, tags, can, revisions_coun
     const [featured, setFeatured] = useState<Media | null>(post?.featured_media ?? null);
     const [picking, setPicking] = useState(false);
     const [slugTouched, setSlugTouched] = useState(Boolean(post));
+    const [inspector, setInspector] = useState<HTMLElement | null>(null);
 
     const form = useForm<FormData>({
         title: post?.title ?? '',
@@ -60,6 +61,11 @@ export default function Edit({ post, kind, categories, tags, can, revisions_coun
         category_ids: post?.categories?.map((category) => category.id) ?? [],
         tags: post?.tags?.map((tag) => tag.name).join(', ') ?? '',
         menu_order: post?.menu_order ?? 0,
+        show_header: post?.show_header ?? true,
+        show_navigation: post?.show_navigation ?? true,
+        show_footer: post?.show_footer ?? true,
+        show_title: post?.show_title ?? true,
+        content_width: post?.content_width ?? 'normal',
     });
 
     const { data, setData, errors, processing } = form;
@@ -166,7 +172,13 @@ export default function Edit({ post, kind, categories, tags, can, revisions_coun
 
                 <div>
                     <h2 className="mb-2 text-sm font-medium text-slate-700">{t('posts.content')}</h2>
-                    <BlockEditor blocks={data.blocks} onChange={(blocks) => setData('blocks', blocks)} />
+                    <BlockEditor
+                        blocks={data.blocks}
+                        onChange={(blocks) => setData('blocks', blocks)}
+                        layout={data}
+                        title={data.title}
+                        inspector={inspector}
+                    />
                     {blockErrors.length > 0 && (
                         <ul className="mt-2 text-xs text-red-600">
                             {blockErrors.map((message, index) => (
@@ -216,6 +228,8 @@ export default function Edit({ post, kind, categories, tags, can, revisions_coun
             </div>
 
             <aside className="flex flex-col gap-4">
+                <div ref={setInspector} />
+
                 <Card title={t('posts.publish_card')}>
                     <div className="flex flex-col gap-4">
                         <Field label={t('common.status')} error={errors.status}>
@@ -390,6 +404,44 @@ export default function Edit({ post, kind, categories, tags, can, revisions_coun
                             </datalist>
                         </Card>
                     </>
+                )}
+
+                {kind === 'page' && (
+                    <Card title={t('posts.layout.title')}>
+                        <div className="flex flex-col gap-3">
+                            <Checkbox
+                                label={t('posts.layout.show_header')}
+                                checked={data.show_header}
+                                onChange={(event) => setData('show_header', event.target.checked)}
+                            />
+                            <Checkbox
+                                label={t('posts.layout.show_navigation')}
+                                checked={data.show_navigation}
+                                onChange={(event) => setData('show_navigation', event.target.checked)}
+                            />
+                            <Checkbox
+                                label={t('posts.layout.show_footer')}
+                                checked={data.show_footer}
+                                onChange={(event) => setData('show_footer', event.target.checked)}
+                            />
+                            <Checkbox
+                                label={t('posts.layout.show_title')}
+                                description={t('posts.layout.show_title_hint')}
+                                checked={data.show_title}
+                                onChange={(event) => setData('show_title', event.target.checked)}
+                            />
+                            <Field label={t('posts.layout.content_width')} error={errors.content_width}>
+                                <Select
+                                    value={data.content_width}
+                                    onChange={(event) => setData('content_width', event.target.value as ContentWidth)}
+                                >
+                                    <option value="normal">{t('posts.layout.widths.normal')}</option>
+                                    <option value="wide">{t('posts.layout.widths.wide')}</option>
+                                    <option value="full">{t('posts.layout.widths.full')}</option>
+                                </Select>
+                            </Field>
+                        </div>
+                    </Card>
                 )}
 
                 {kind === 'page' && (

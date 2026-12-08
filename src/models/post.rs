@@ -38,6 +38,16 @@ pub enum PostStatus {
     Trash,
 }
 
+/// How wide a page's content runs: a readable column, a wider one for side-by-side layouts, or the full window.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum ContentWidth {
+    #[default]
+    Normal,
+    Wide,
+    Full,
+}
+
 #[model(hooks)]
 pub struct Post {
     pub id: u64,
@@ -51,6 +61,16 @@ pub struct Post {
     pub slug: String,
     pub excerpt: Option<String>,
     pub blocks: serde_json::Value,
+    #[default]
+    pub show_header: bool,
+    #[default]
+    pub show_navigation: bool,
+    #[default]
+    pub show_footer: bool,
+    #[default]
+    pub show_title: bool,
+    #[default]
+    pub content_width: ContentWidth,
     pub meta_title: Option<String>,
     pub meta_description: Option<String>,
     #[default]

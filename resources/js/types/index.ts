@@ -25,7 +25,15 @@ export interface User {
 export type ButtonAlign = 'left' | 'center' | 'right';
 export type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'ghost';
 
-export type Block =
+export type ContentWidth = 'normal' | 'wide' | 'full';
+
+/** Columns hold content blocks only, one level deep, the same as the server allows. */
+export interface Column {
+    id: string;
+    blocks: ContentBlock[];
+}
+
+export type ContentBlock =
     | { type: 'paragraph'; id: string; html: string }
     | { type: 'heading'; id: string; level: number; text: string }
     | { type: 'image'; id: string; media_id: number | null; url: string; alt: string; caption: string }
@@ -45,7 +53,19 @@ export type Block =
       }
     | { type: 'separator'; id: string };
 
+export type ColumnsBlock = { type: 'columns'; id: string; columns: Column[] };
+
+export type Block = ContentBlock | ColumnsBlock;
+
 export type BlockType = Block['type'];
+
+export interface PageLayout {
+    show_header: boolean;
+    show_navigation: boolean;
+    show_footer: boolean;
+    show_title: boolean;
+    content_width: ContentWidth;
+}
 
 export interface Media {
     id: number;
@@ -81,7 +101,7 @@ export interface Tag {
     slug: string;
 }
 
-export interface Post {
+export interface Post extends PageLayout {
     id: number;
     author_id: number;
     featured_media_id: number | null;

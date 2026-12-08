@@ -1,4 +1,4 @@
-import type { Media } from '@/types';
+import type { Media, PageLayout } from '@/types';
 
 export function cn(...classes: Array<string | false | null | undefined>): string {
     return classes.filter(Boolean).join(' ');
@@ -72,4 +72,16 @@ export function slugify(value: string): string {
 
 export function newId(): string {
     return Math.random().toString(36).slice(2, 10);
+}
+
+/** The max-width class for a page's content, following its layout choice and the theme's reading width. */
+export function contentWidth(layout: Pick<PageLayout, 'content_width'>, theme: string): string {
+    switch (layout.content_width) {
+        case 'wide':
+            return 'max-w-5xl';
+        case 'full':
+            return 'max-w-none sm:px-10';
+        default:
+            return theme === 'editorial' ? 'max-w-3xl' : 'max-w-2xl';
+    }
 }

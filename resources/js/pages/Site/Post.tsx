@@ -3,7 +3,7 @@ import { useState } from 'react';
 import BlockRenderer from '@/components/BlockRenderer';
 import { useI18n } from '@/i18n';
 import SiteLayout from '@/layouts/SiteLayout';
-import { cn, isoDate, mediaUrl } from '@/lib/utils';
+import { cn, contentWidth, isoDate, mediaUrl } from '@/lib/utils';
 import type { Comment, Post, SharedProps } from '@/types';
 
 interface Props {
@@ -172,9 +172,7 @@ export default function PostPage({ post, comments, comments_open, can_comment, p
     const editUrl = isPage ? `/admin/pages/${post.id}/edit` : `/admin/posts/${post.id}/edit`;
 
     return (
-        <article
-            className={cn('mx-auto w-full px-4 py-10 sm:px-6', site.theme === 'editorial' ? 'max-w-3xl' : 'max-w-2xl')}
-        >
+        <article className={cn('mx-auto w-full px-4 py-10 sm:px-6', contentWidth(post, site.theme))}>
             {preview && (
                 <div className="mb-6 flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-300 bg-amber-50 px-4 py-2 text-sm text-amber-900">
                     <span>
@@ -200,7 +198,11 @@ export default function PostPage({ post, comments, comments_open, can_comment, p
                         ))}
                     </p>
                 )}
-                <h1 className="text-4xl leading-tight font-semibold tracking-tight">{post.title}</h1>
+                <h1
+                    className={cn('text-4xl leading-tight font-semibold tracking-tight', !post.show_title && 'sr-only')}
+                >
+                    {post.title}
+                </h1>
                 {!isPage && (
                     <p className="mt-3 flex flex-wrap gap-x-3 text-sm text-site-muted">
                         <time dateTime={isoDate(post.published_at ?? post.updated_at)}>
