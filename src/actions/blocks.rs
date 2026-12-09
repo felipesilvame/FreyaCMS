@@ -88,6 +88,9 @@ pub enum Block {
     Columns {
         id: String,
         columns: Vec<Column>,
+        /// How the width is shared between the columns. Missing means equal widths.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        layout: Option<ColumnLayout>,
     },
     /// The slot in a template where the inheriting post's or page's own blocks go.
     Content {
@@ -105,6 +108,34 @@ pub enum Block {
         #[serde(default, deserialize_with = "text")]
         html: String,
     },
+}
+
+/// The width ratio of each column, from left to right.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub enum ColumnLayout {
+    #[serde(rename = "1-1")]
+    Halves,
+    #[serde(rename = "1-2")]
+    NarrowLeft,
+    #[serde(rename = "2-1")]
+    NarrowRight,
+    #[serde(rename = "1-1-1")]
+    Thirds,
+    #[serde(rename = "1-2-1")]
+    WideCenter,
+    #[serde(rename = "2-1-1")]
+    WideLeft,
+    #[serde(rename = "1-1-2")]
+    WideRight,
+}
+
+impl ColumnLayout {
+    fn columns(self) -> usize {
+        match self {
+            Self::Halves | Self::NarrowLeft | Self::NarrowRight => 2,
+            Self::Thirds | Self::WideCenter | Self::WideLeft | Self::WideRight => 3,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -260,8 +291,9 @@ pub fn without_slots(blocks: Vec<Block>) -> Vec<Block> {
         .into_iter()
         .filter(|block| !matches!(block, Block::Content { .. }))
         .map(|block| match block {
-            Block::Columns { id, columns } => Block::Columns {
+            Block::Columns { id, columns, layout } => Block::Columns {
                 id,
+                layout,
                 columns: columns
                     .into_iter()
                     .map(|column| Column {
@@ -388,8 +420,10 @@ fn sanitize_block(block: Block) -> Block {
                 data,
             }
         }
-        Block::Columns { id, columns } => Block::Columns {
+        Block::Columns { id, columns, layout } => Block::Columns {
             id,
+            // A layout made for another number of columns no longer describes them, so they fall back to equal widths.
+            layout: layout.filter(|layout| layout.columns() == columns.len()),
             columns: columns
                 .into_iter()
                 .map(|column| Column {
@@ -897,6 +931,29 @@ mod tests {
     }
 
     #[test]
+    fn a_columns_layout_must_match_its_column_count() {
+        let columns = |count: usize, layout: &str| {
+            let columns: Vec<Value> = (0..count).map(|i| json!({ "id": format!("col{i}") })).collect();
+            sanitize(json!([{ "id": "c", "type": "columns", "layout": layout, "columns": columns }]))
+        };
+        let layout = |blocks: Vec<Block>| match &blocks[0] {
+            Block::Columns { layout, .. } => *layout,
+            _ => panic!("expected columns"),
+        };
+
+        assert_eq!(
+            layout(columns(2, "1-2").expect("valid")),
+            Some(ColumnLayout::NarrowLeft)
+        );
+        assert_eq!(
+            layout(columns(3, "1-2-1").expect("valid")),
+            Some(ColumnLayout::WideCenter)
+        );
+        assert_eq!(layout(columns(3, "2-1").expect("valid")), None);
+        assert!(matches!(columns(2, "3-1"), Err(BlockError::Malformed(_))));
+    }
+
+    #[test]
     fn nested_blocks_count_toward_the_limit() {
         let paragraphs: Vec<Value> = (0..MAX_BLOCKS)
             .map(|i| json!({ "id": format!("p{i}"), "type": "paragraph", "html": "x" }))
@@ -935,6 +992,7 @@ mod tests {
         let sidebar = compose(
             vec![Block::Columns {
                 id: "c".into(),
+                layout: None,
                 columns: vec![
                     Column {
                         id: "main".into(),

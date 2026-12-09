@@ -1,5 +1,5 @@
 import { newId } from '@/lib/utils';
-import type { Block, ColumnsBlock, ContentBlock } from '@/types';
+import type { Block, ColumnLayout, ColumnsBlock, ContentBlock } from '@/types';
 
 /** The top-level list of blocks. Every other container is a column, named by its id. */
 export const ROOT = 'root';
@@ -120,13 +120,15 @@ function withFreshIds(block: Block): Block {
     };
 }
 
-/** Fewer columns fold the dropped columns' blocks into the last one that remains, so no content is lost. */
-export function withColumnCount(block: ColumnsBlock, count: number): ColumnsBlock {
-    const target = Math.min(Math.max(count, 1), MAX_COLUMNS);
+/** Null is a single column. Fewer columns fold the dropped columns' blocks into the last one left, so no content is lost. */
+export function withColumnLayout(block: ColumnsBlock, layout: ColumnLayout | null): ColumnsBlock {
+    const target = Math.min(layout ? layout.split('-').length : 1, MAX_COLUMNS);
+    const { layout: _previous, ...rest } = block;
+    const shaped = layout ? { ...rest, layout } : rest;
 
     if (target >= block.columns.length) {
         const added = Array.from({ length: target - block.columns.length }, () => ({ id: newId(), blocks: [] }));
-        return { ...block, columns: [...block.columns, ...added] };
+        return { ...shaped, columns: [...block.columns, ...added] };
     }
 
     const kept = block.columns.slice(0, target);
@@ -134,7 +136,7 @@ export function withColumnCount(block: ColumnsBlock, count: number): ColumnsBloc
     const last = kept[kept.length - 1];
 
     return {
-        ...block,
+        ...shaped,
         columns: [...kept.slice(0, -1), { ...last, blocks: [...last.blocks, ...folded] }],
     };
 }

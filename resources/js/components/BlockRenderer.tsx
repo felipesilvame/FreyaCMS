@@ -1,7 +1,7 @@
 import PluginHtml from '@/components/PluginHtml';
 import { useI18n } from '@/i18n';
 import { cn } from '@/lib/utils';
-import type { Block, ButtonVariant } from '@/types';
+import type { Block, ButtonVariant, ColumnLayout, ColumnsBlock } from '@/types';
 
 const buttonVariants: Record<ButtonVariant, string> = {
     primary: 'border-transparent bg-accent text-white',
@@ -23,12 +23,33 @@ function Heading({ level, children }: { level: number; children: string }) {
 
 const hasBlockMarkup = /<(p|h[2-4]|ul|ol|blockquote)[\s>]/i;
 
-/** Columns stack on narrow screens. Container queries let the editor's device preview stack them too. */
-export const columnGrid: Record<number, string> = {
-    1: 'grid grid-cols-1 gap-8',
-    2: 'grid grid-cols-1 gap-8 @xl:grid-cols-2',
-    3: 'grid grid-cols-1 gap-8 @xl:grid-cols-2 @3xl:grid-cols-3',
+/**
+ * Columns stack on narrow screens. Container queries let the editor's device preview stack them too. Uneven three-column
+ * layouts skip the two-column step, where their widths would no longer read as intended.
+ */
+const layoutGrid: Record<ColumnLayout, string> = {
+    '1-1': '@xl:grid-cols-2',
+    '1-2': '@xl:grid-cols-[1fr_2fr]',
+    '2-1': '@xl:grid-cols-[2fr_1fr]',
+    '1-1-1': '@xl:grid-cols-2 @3xl:grid-cols-3',
+    '1-2-1': '@3xl:grid-cols-[1fr_2fr_1fr]',
+    '2-1-1': '@3xl:grid-cols-[2fr_1fr_1fr]',
+    '1-1-2': '@3xl:grid-cols-[1fr_1fr_2fr]',
 };
+
+const equalLayouts: Record<number, ColumnLayout> = { 2: '1-1', 3: '1-1-1' };
+
+/** The layout a columns block is drawn with, or null for a single column. */
+export function columnLayoutOf(block: ColumnsBlock): ColumnLayout | null {
+    const count = block.columns.length;
+    if (block.layout && block.layout.split('-').length === count) return block.layout;
+    return equalLayouts[count] ?? null;
+}
+
+export function columnGrid(block: ColumnsBlock): string {
+    const layout = columnLayoutOf(block);
+    return cn('grid grid-cols-1 gap-8', layout && layoutGrid[layout]);
+}
 
 /**
  * Renders sanitized blocks as semantic HTML. The server strips unsafe markup before it is ever stored.
@@ -154,7 +175,7 @@ export function RenderedBlock({ block, interactive = false }: { block: Block; in
             );
         case 'columns':
             return (
-                <div className={columnGrid[block.columns.length] ?? columnGrid[1]}>
+                <div className={columnGrid(block)}>
                     {block.columns.map((column) => (
                         <div key={column.id} className="block-column min-w-0">
                             {column.blocks.map((inner) => (

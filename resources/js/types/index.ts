@@ -318,7 +318,10 @@ export interface Webhook {
     failures: number;
 }
 
-export type ColumnsBlock = { type: 'columns'; id: string; columns: Column[] };
+/** The width ratio of each column, from left to right. Missing means equal widths. */
+export type ColumnLayout = '1-1' | '1-2' | '2-1' | '1-1-1' | '1-2-1' | '2-1-1' | '1-1-2';
+
+export type ColumnsBlock = { type: 'columns'; id: string; columns: Column[]; layout?: ColumnLayout };
 
 export type Block = ContentBlock | ColumnsBlock;
 

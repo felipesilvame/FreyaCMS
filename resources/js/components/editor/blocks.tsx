@@ -17,7 +17,7 @@ import type {
 } from '@/types';
 import InlineText from './InlineText';
 import RichText from './RichText';
-import { MAX_COLUMNS, withColumnCount } from './tree';
+import ColumnLayoutPicker from './ColumnLayoutPicker';
 
 /** The block types FreyaCMS ships with. Plugins add theirs through `PluginBlockType`. */
 export type BuiltinBlockType = Exclude<BlockType, 'plugin'>;
@@ -543,24 +543,8 @@ export function BlockSettings({
         }
         case 'columns':
             return (
-                <Field label={t('editor.column_count')} hint={t('editor.column_count_hint')}>
-                    <div className="flex gap-1">
-                        {Array.from({ length: MAX_COLUMNS }, (_, i) => i + 1).map((count) => (
-                            <Button
-                                key={count}
-                                variant={block.columns.length === count ? 'primary' : 'secondary'}
-                                className="flex-1 px-2 py-1"
-                                onClick={() => onChange(withColumnCount(block, count))}
-                                aria-label={t('editor.columns_n', { count })}
-                            >
-                                <span className="flex gap-0.5" aria-hidden>
-                                    {Array.from({ length: count }, (_, i) => (
-                                        <span key={i} className="h-3 w-2 rounded-sm bg-current" />
-                                    ))}
-                                </span>
-                            </Button>
-                        ))}
-                    </div>
+                <Field label={t('editor.column_layout')} hint={t('editor.column_layout_hint')}>
+                    <ColumnLayoutPicker block={block} onChange={onChange} />
                 </Field>
             );
     }
