@@ -99,7 +99,7 @@ pub async fn destroy(Authenticated(user): Authenticated<User>, plugin: Plugin) -
     Ok(redirect!(index))
 }
 
-async fn fetch(
+pub async fn fetch(
     input: &PluginPackage,
     updating: Option<&Plugin>,
 ) -> laravel::Result<(Package, PluginSource, Option<String>)> {
@@ -162,6 +162,10 @@ pub fn summary(plugin: &Plugin) -> Value {
         "capabilities": manifest.capabilities.iter().map(|capability| &capability.label).collect::<Vec<_>>(),
         "roles": manifest.roles.iter().map(|role| &role.label).collect::<Vec<_>>(),
         "emits": manifest.emits,
+        "themes": manifest.themes.iter().map(|theme| &theme.label).collect::<Vec<_>>(),
+        "fonts": manifest.fonts.iter().map(|font| &font.family).collect::<Vec<_>>(),
+        "icons": manifest.icons.as_ref().map(|icons| &icons.label),
+        "passive": manifest.is_passive(),
         "home": manifest.admin_menu.first().filter(|_| plugin.enabled).map(|entry| {
             format!("{}{}", plugin.admin_prefix(), entry.path.trim_end_matches('/'))
         }),

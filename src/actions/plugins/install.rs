@@ -11,7 +11,7 @@ use serde::Deserialize;
 use crate::actions::plugins::{database, fields, rejected};
 use crate::jobs::RerenderPluginBlocks;
 use crate::models::{Plugin, PluginDatum, PluginSource};
-use crate::support::plugins::archive::{self, ALLOWED_FILES, MAX_ARCHIVE_BYTES};
+use crate::support::plugins::archive::{self, ALLOWED_FILES, FONTS_FOLDER, MAX_ARCHIVE_BYTES, MAX_FONT_BYTES};
 use crate::support::plugins::{Contents, Manifest, PluginFiles, assets, manifest, runtime};
 use crate::support::trans;
 
@@ -38,15 +38,9 @@ async fn check(mut files: PluginFiles) -> laravel::Result<Package> {
     let source = std::str::from_utf8(files.manifest()).map_err(|_| refused("plugin.toml is not valid UTF-8."))?;
     let manifest = Manifest::parse(source).map_err(|error| refused(error.to_string()))?;
 
-    let missing = runtime::missing_exports(files.module().to_vec(), manifest.required_exports())
-        .await
-        .map_err(|error| refused(error.to_string()))?;
-    if !missing.is_empty() {
-        return Err(refused(format!(
-            "plugin.wasm does not export what plugin.toml declares: {}",
-            missing.join(", ")
-        )));
-    }
+    check_module(&manifest, &files).await?;
+    check_fonts(&manifest, &files)?;
+    clean_icons(&manifest, &mut files)?;
 
     if files.get("script.js").is_some() && !manifest.permissions.scripts {
         return Err(refused("script.js needs permissions.scripts = true in plugin.toml."));
@@ -63,6 +57,86 @@ async fn check(mut files: PluginFiles) -> laravel::Result<Package> {
     }
 
     Ok(Package { manifest, files })
+}
+
+/// A plugin that only carries themes, fonts or icons needs no module. Anything that runs does.
+async fn check_module(manifest: &Manifest, files: &PluginFiles) -> laravel::Result<()> {
+    let exports = manifest.required_exports();
+
+    let Some(module) = files.module() else {
+        if exports.is_empty() {
+            return Ok(());
+        }
+
+        return Err(refused(format!(
+            "The package has no plugin.wasm, which plugin.toml needs for: {}",
+            exports.join(", ")
+        )));
+    };
+
+    let missing = runtime::missing_exports(module.to_vec(), exports)
+        .await
+        .map_err(|error| refused(error.to_string()))?;
+    if !missing.is_empty() {
+        return Err(refused(format!(
+            "plugin.wasm does not export what plugin.toml declares: {}",
+            missing.join(", ")
+        )));
+    }
+
+    Ok(())
+}
+
+/// The fonts folder holds exactly the files the manifest lists, and each is the font it says it is.
+fn check_fonts(manifest: &Manifest, files: &PluginFiles) -> laravel::Result<()> {
+    for name in manifest.font_files() {
+        let Some(font) = files.get(&format!("{FONTS_FOLDER}/{name}")) else {
+            return Err(refused(format!(
+                "plugin.toml lists fonts/{name}, which the package doesn't contain."
+            )));
+        };
+
+        assets::check_font(name, font).map_err(|error| refused(error.to_string()))?;
+    }
+
+    if let Some(unlisted) = files
+        .fonts()
+        .find(|name| !manifest.font_files().any(|listed| listed == *name))
+    {
+        return Err(refused(format!(
+            "fonts/{unlisted} isn't listed by any font in plugin.toml."
+        )));
+    }
+
+    Ok(())
+}
+
+/// Replace the icon sprite with a rebuilt one holding only the symbols the manifest maps.
+fn clean_icons(manifest: &Manifest, files: &mut PluginFiles) -> laravel::Result<()> {
+    let (pack, sprite) = match (&manifest.icons, files.get("icons.svg")) {
+        (None, None) => return Ok(()),
+        (Some(_), None) => {
+            return Err(refused(
+                "plugin.toml declares icons, so the package needs an icons.svg.",
+            ));
+        }
+        (None, Some(_)) => return Err(refused("icons.svg needs an [icons] table in plugin.toml.")),
+        (Some(pack), Some(sprite)) => (pack, sprite),
+    };
+
+    let sprite = std::str::from_utf8(sprite).map_err(|_| refused("icons.svg is not valid UTF-8."))?;
+    let sprite = assets::clean_sprite(sprite, |id| pack.map.values().any(|symbol| symbol == id))
+        .map_err(|error| refused(error.to_string()))?;
+
+    if let Some((icon, symbol)) = pack.map.iter().find(|(_, symbol)| !sprite.symbols.contains(symbol)) {
+        return Err(refused(format!(
+            "icons.map: \"{icon}\" points at \"{symbol}\", which icons.svg doesn't have."
+        )));
+    }
+
+    files.0.insert("icons.svg".into(), sprite.svg.into_bytes());
+
+    Ok(())
 }
 
 /// Install a new plugin, or update the installed one with the same slug to a higher version.
@@ -171,7 +245,25 @@ async fn move_files(disk: &Disk, from: &str, to: &str) -> laravel::Result<()> {
         }
     }
 
+    for name in font_files(disk, from).await? {
+        let font = format!("{FONTS_FOLDER}/{name}");
+        disk.move_to(&format!("{from}/{font}"), &format!("{to}/{font}")).await?;
+    }
+
     Ok(())
+}
+
+/// The font files in a plugin's folder. Anything else a developer keeps beside them is left alone.
+async fn font_files(disk: &Disk, folder: &str) -> laravel::Result<Vec<String>> {
+    let fonts = format!("{folder}/{FONTS_FOLDER}");
+    let paths: Vec<String> = disk.files(&fonts).try_collect().await?;
+
+    Ok(paths
+        .iter()
+        .filter_map(|path| path.rsplit('/').next())
+        .filter(|name| manifest::is_font_file(name))
+        .map(str::to_owned)
+        .collect())
 }
 
 /// Put back the version an update replaced. Only one step back is kept.
@@ -275,8 +367,20 @@ async fn read_folder(disk: &Disk, slug: &str) -> laravel::Result<Package> {
         files.0.insert(name.to_owned(), disk.get(&path).await?.to_vec());
     }
 
-    if files.manifest().is_empty() || files.module().is_empty() {
-        return Err(refused("the folder needs a plugin.toml and a plugin.wasm"));
+    for name in font_files(disk, slug).await? {
+        let path = format!("{slug}/{FONTS_FOLDER}/{name}");
+
+        if disk.size(&path).await? > MAX_FONT_BYTES {
+            return Err(refused(format!("fonts/{name} is larger than allowed.")));
+        }
+
+        files
+            .0
+            .insert(format!("{FONTS_FOLDER}/{name}"), disk.get(&path).await?.to_vec());
+    }
+
+    if files.manifest().is_empty() {
+        return Err(refused("the folder needs a plugin.toml"));
     }
 
     check(files).await
@@ -285,9 +389,11 @@ async fn read_folder(disk: &Disk, slug: &str) -> laravel::Result<Package> {
 async fn install_dropped(disk: &Disk, package: Package) -> laravel::Result<()> {
     let manifest = package.manifest;
 
-    // The developer's stylesheet is replaced with its scoped form, as an archive install would store it...
-    if let Some(css) = package.files.get("style.css") {
-        disk.put(&format!("{}/style.css", manifest.slug), css).await?;
+    // The developer's stylesheet and icon sprite are replaced with their checked forms, as an archive install would store them...
+    for name in ["style.css", "icons.svg"] {
+        if let Some(checked) = package.files.get(name) {
+            disk.put(&format!("{}/{name}", manifest.slug), checked).await?;
+        }
     }
 
     create!(Plugin {

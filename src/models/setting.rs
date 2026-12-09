@@ -1,10 +1,13 @@
+use std::collections::BTreeMap;
+
 use laravel::auth::policy;
 use laravel::model::{model, row};
 use laravel::time::Timestamp;
-use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::{Value, json};
 
 use crate::models::User;
+use crate::support::design::Design;
 
 /// One site setting, stored as a JSON value under a unique key.
 #[model]
@@ -16,18 +19,19 @@ pub struct Setting {
     pub updated_at: Timestamp,
 }
 
-/// The themes a site owner can switch between without touching content.
-pub const THEMES: [&str; 4] = ["classic", "minimal", "editorial", "midnight"];
-
 /// Every site-wide option, with WordPress-like defaults.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SiteSettings {
     pub site_title: String,
     pub tagline: String,
+    /// The active theme: a built-in one, or a plugin's as `<plugin>:<theme>`.
     pub theme: String,
-    pub accent_color: String,
-    pub font: String,
+    /// What the owner changed in each theme they customized, by the theme's id.
+    #[serde(deserialize_with = "readable_customizations")]
+    pub customizations: BTreeMap<String, Design>,
+    /// The plugin whose icons the admin draws with, in place of its own.
+    pub icon_pack: Option<String>,
     pub posts_per_page: u32,
     pub comments_enabled: bool,
     pub comment_moderation: bool,
@@ -73,8 +77,8 @@ impl Default for SiteSettings {
             site_title: laravel::config().app.name.clone(),
             tagline: "Just another CMS site".to_owned(),
             theme: "classic".to_owned(),
-            accent_color: "#2563eb".to_owned(),
-            font: "sans".to_owned(),
+            customizations: BTreeMap::new(),
+            icon_pack: None,
             posts_per_page: 10,
             comments_enabled: false,
             comment_moderation: true,
@@ -96,6 +100,8 @@ impl SiteSettings {
         for setting in Setting::all().await? {
             map.insert(setting.key, setting.value);
         }
+
+        carry_over_site_wide_look(&mut map);
 
         Ok(serde_json::from_value(Value::Object(map))?)
     }
@@ -122,6 +128,35 @@ impl SiteSettings {
 
         Ok(())
     }
+}
+
+/// Sites set up before themes could be customized one by one stored a single accent color and
+/// font. They become the customization of the theme the site was wearing, and are never read again.
+fn carry_over_site_wide_look(settings: &mut serde_json::Map<String, Value>) {
+    if settings.contains_key("customizations")
+        || !["accent_color", "font"].iter().any(|key| settings.contains_key(*key))
+    {
+        return;
+    }
+
+    let theme = settings.get("theme").and_then(Value::as_str).unwrap_or("classic");
+    let customization = json!({
+        "colors": { "accent": settings.get("accent_color") },
+        "typography": { "body_font": settings.get("font") },
+    });
+
+    settings.insert("customizations".into(), json!({ theme: customization }));
+}
+
+/// A customization this build can't read, saved by a newer one, is dropped rather than allowed
+/// to stop every page that loads the settings.
+fn readable_customizations<'de, D: Deserializer<'de>>(deserializer: D) -> Result<BTreeMap<String, Design>, D::Error> {
+    let saved = BTreeMap::<String, Value>::deserialize(deserializer)?;
+
+    Ok(saved
+        .into_iter()
+        .filter_map(|(theme, design)| Some((theme, serde_json::from_value(design).ok()?)))
+        .collect())
 }
 
 /// Site-wide abilities that don't belong to a record: settings, appearance, and users.

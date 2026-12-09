@@ -1,6 +1,8 @@
 import { Link, router, usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 import { Fragment, useState } from 'react';
+import Icon, { isIconName } from '@/components/Icon';
+import type { IconName } from '@/components/Icon';
 import Toast from '@/components/Toast';
 import { useI18n } from '@/i18n';
 import type { MessageKey } from '@/i18n';
@@ -10,27 +12,28 @@ import type { Permissions, PluginMenu, SharedProps } from '@/types';
 interface NavItem {
     label: MessageKey;
     href: string;
+    icon: IconName;
     show?: keyof Permissions;
     match?: string;
     external?: boolean;
 }
 
 const navigation: NavItem[] = [
-    { label: 'admin.nav.dashboard', href: '/admin', match: '/admin' },
-    { label: 'admin.nav.posts', href: '/admin/posts', show: 'posts' },
-    { label: 'admin.nav.pages', href: '/admin/pages', show: 'pages' },
-    { label: 'admin.nav.media', href: '/admin/media', show: 'media' },
-    { label: 'admin.nav.categories', href: '/admin/categories', show: 'posts' },
-    { label: 'admin.nav.tags', href: '/admin/tags', show: 'posts' },
-    { label: 'admin.nav.comments', href: '/admin/comments', show: 'comments' },
-    { label: 'admin.nav.menus', href: '/admin/menus', show: 'appearance' },
-    { label: 'admin.nav.theme', href: '/admin/theme', show: 'appearance' },
-    { label: 'admin.nav.settings', href: '/admin/settings', show: 'settings' },
-    { label: 'admin.nav.users', href: '/admin/users', show: 'users' },
-    { label: 'admin.nav.plugins', href: '/admin/plugins', show: 'plugins' },
-    { label: 'admin.nav.webhooks', href: '/admin/webhooks', show: 'settings' },
-    { label: 'admin.nav.profile', href: '/admin/profile' },
-    { label: 'admin.nav.website', href: '/', external: true },
+    { label: 'admin.nav.dashboard', href: '/admin', icon: 'dashboard', match: '/admin' },
+    { label: 'admin.nav.posts', href: '/admin/posts', icon: 'posts', show: 'posts' },
+    { label: 'admin.nav.pages', href: '/admin/pages', icon: 'pages', show: 'pages' },
+    { label: 'admin.nav.media', href: '/admin/media', icon: 'media', show: 'media' },
+    { label: 'admin.nav.categories', href: '/admin/categories', icon: 'categories', show: 'posts' },
+    { label: 'admin.nav.tags', href: '/admin/tags', icon: 'tags', show: 'posts' },
+    { label: 'admin.nav.comments', href: '/admin/comments', icon: 'comments', show: 'comments' },
+    { label: 'admin.nav.menus', href: '/admin/menus', icon: 'menus', show: 'appearance' },
+    { label: 'admin.nav.themes', href: '/admin/themes', icon: 'themes', show: 'appearance' },
+    { label: 'admin.nav.settings', href: '/admin/settings', icon: 'settings', show: 'settings' },
+    { label: 'admin.nav.users', href: '/admin/users', icon: 'users', show: 'users' },
+    { label: 'admin.nav.plugins', href: '/admin/plugins', icon: 'plugins', show: 'plugins' },
+    { label: 'admin.nav.webhooks', href: '/admin/webhooks', icon: 'webhooks', show: 'settings' },
+    { label: 'admin.nav.profile', href: '/admin/profile', icon: 'profile' },
+    { label: 'admin.nav.website', href: '/', icon: 'website', external: true },
 ];
 
 export default function AdminLayout({ children }: { children: ReactNode }) {
@@ -47,7 +50,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
     const path = currentUrl.split('?')[0];
     const linkClass = (active: boolean) =>
         cn(
-            'rounded-md px-3 py-2 text-sm font-medium transition',
+            'flex items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition',
             active ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
         );
 
@@ -77,6 +80,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
                     onClick={() => setOpen(false)}
                     className={linkClass(isActive(item))}
                 >
+                    <Icon name={item.icon} />
                     {t(item.label)}
                 </Link>
             ))}
@@ -92,6 +96,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
                             onClick={() => setOpen(false)}
                             className={linkClass(isPluginLinkActive(menu, item.href))}
                         >
+                            <Icon name={isIconName(item.icon) ? item.icon : 'plugins'} />
                             {item.label}
                         </Link>
                     ))}
@@ -101,7 +106,8 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
                 <Fragment key={item.href}>
                     <hr className="my-2 border-slate-200" />
                     <a href={item.href} className={linkClass(false)}>
-                        ← {t(item.label)}
+                        <Icon name={item.icon} />
+                        {t(item.label)}
                     </a>
                 </Fragment>
             ))}
@@ -121,9 +127,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
                             aria-controls="admin-nav"
                             aria-label={t('admin.toggle_navigation')}
                         >
-                            <span className="block h-0.5 w-5 bg-current" />
-                            <span className="mt-1 block h-0.5 w-5 bg-current" />
-                            <span className="mt-1 block h-0.5 w-5 bg-current" />
+                            <Icon name={open ? 'close' : 'menu'} className="size-6" />
                         </button>
                         <Link href="/admin" className="text-base font-semibold">
                             {site.site_title}
@@ -133,17 +137,19 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
                         {auth.user && (
                             <Link
                                 href="/admin/profile"
-                                className="hidden text-slate-600 hover:text-slate-900 sm:inline"
+                                className="hidden items-center gap-1.5 text-slate-600 hover:text-slate-900 sm:inline-flex"
                             >
-                                {auth.user.name}{' '}
+                                <Icon name="profile" />
+                                {auth.user.name}
                                 <span className="text-slate-400">· {t(`roles.${auth.user.role}`)}</span>
                             </Link>
                         )}
                         <button
                             type="button"
                             onClick={logout}
-                            className="rounded-md border border-slate-300 px-3 py-1.5 hover:bg-slate-50"
+                            className="inline-flex items-center gap-2 rounded-md border border-slate-300 px-3 py-1.5 hover:bg-slate-50"
                         >
+                            <Icon name="log-out" className="size-4" />
                             {t('admin.log_out')}
                         </button>
                     </div>

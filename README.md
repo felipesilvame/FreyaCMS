@@ -23,7 +23,7 @@ A WordPress-style content management system built with [Laravel for Rust](https:
 - **Taxonomies:** categories and tags, each with its own archive page.
 - **Media library:** uploads, plus crop, rotate, flip and scale in the browser.
 - **Comments:** optional, with moderation and rate limiting.
-- **Appearance:** four themes, a choice of accent colour and font, and primary, mobile and footer menus.
+- **Appearance:** four built-in themes, each customizable (colours, fonts, sizes, weights, layout), more themes, fonts and admin icon sets installable as plugins, and primary, mobile and footer menus.
 - **SEO:** an RSS feed at `/feed`, a sitemap at `/sitemap.xml`, and per-page head and meta tags.
 - **Roles:** administrator, editor, author, contributor and subscriber, enforced by policies.
 

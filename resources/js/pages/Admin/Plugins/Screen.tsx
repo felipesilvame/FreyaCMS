@@ -2,6 +2,7 @@ import { Link, router, usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 import { useEffect, useState } from 'react';
 import { MediaPicker } from '@/components/MediaLibrary';
+import Icon from '@/components/Icon';
 import { Button, Card, Checkbox, EmptyState, Field, Input, PageHeader, Select, Textarea } from '@/components/ui';
 import { useI18n } from '@/i18n';
 import AdminLayout from '@/layouts/AdminLayout';
@@ -63,8 +64,12 @@ export default function ScreenPage({ plugin, screen }: Props) {
     return (
         <>
             {screen.back && (
-                <Link href={screen.back.href} className="mb-3 inline-block text-sm text-slate-600 hover:underline">
-                    ← {screen.back.label}
+                <Link
+                    href={screen.back.href}
+                    className="mb-3 inline-flex items-center gap-1.5 text-sm text-slate-600 hover:underline"
+                >
+                    <Icon name="back" className="size-4" />
+                    {screen.back.label}
                 </Link>
             )}
 

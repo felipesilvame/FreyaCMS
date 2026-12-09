@@ -5,12 +5,17 @@ use std::collections::HashSet;
 use laravel::db;
 use serde::{Deserialize, Serialize};
 
+use crate::support::design::{BUILT_IN_FONTS, Colors, Design, Layout, Typography};
+
 /// The newest plugin API this build of FreyaCMS speaks. Plugins built for an older one keep working;
 /// a plugin built for a newer one is refused.
-pub const API_VERSION: u32 = 2;
+pub const API_VERSION: u32 = 3;
 
 /// The API that added tables, routes, capabilities, mail and the hooks between plugins.
 const EXTENDED_API: u32 = 2;
+
+/// The API that added themes, fonts and icon packs.
+const APPEARANCE_API: u32 = 3;
 
 const MAX_BLOCK_TYPES: usize = 20;
 const MAX_FIELDS: usize = 30;
@@ -19,6 +24,10 @@ const MAX_TABLES: usize = 40;
 const MAX_COLUMNS: usize = 60;
 const MAX_ROUTES: usize = 200;
 const MAX_NAMES: usize = 50;
+const MAX_THEMES: usize = 12;
+const MAX_FONTS: usize = 12;
+const MAX_FONT_FILES: usize = 30;
+const MAX_ICONS: usize = 300;
 
 /// Database table names stop at 64 characters on MySQL and MariaDB.
 const MAX_TABLE_NAME: usize = 64;
@@ -81,6 +90,15 @@ pub struct Manifest {
     /// The events this plugin announces. Other plugins and webhooks see them as `<slug>.<name>`.
     #[serde(default)]
     pub emits: Vec<String>,
+    /// Looks the site can wear, offered under Themes in the admin.
+    #[serde(default)]
+    pub themes: Vec<Theme>,
+    /// Typefaces shipped in the package's `fonts/` folder, for its themes and any other.
+    #[serde(default)]
+    pub fonts: Vec<Font>,
+    /// Glyphs from the package's `icons.svg` that replace the admin's own icons.
+    #[serde(default)]
+    pub icons: Option<IconPack>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, db::Json)]
@@ -364,6 +382,116 @@ pub struct MenuEntry {
     pub path: String,
     #[serde(default)]
     pub capability: Option<String>,
+    /// One of the admin's icon names, like `cart`. Entries without one get the plugin icon.
+    #[serde(default)]
+    pub icon: Option<String>,
+}
+
+/// A look for the site. Tokens it leaves out keep the values of the Classic theme.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Theme {
+    pub name: String,
+    pub label: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub colors: Colors,
+    /// Fonts are named as the plugin declares them, or `sans`, `serif` and `mono`.
+    #[serde(default)]
+    pub typography: Typography,
+    #[serde(default)]
+    pub layout: Layout,
+}
+
+impl Theme {
+    pub fn design(&self) -> Design {
+        Design {
+            colors: self.colors.clone(),
+            typography: self.typography.clone(),
+            layout: self.layout,
+        }
+    }
+}
+
+/// A typeface, served from the files the package carries.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Font {
+    pub name: String,
+    /// What the admin calls it, like `Inter`.
+    pub family: String,
+    /// What browsers show until the files arrive, and for characters they lack.
+    #[serde(default)]
+    pub fallback: FontFallback,
+    pub files: Vec<FontFile>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum FontFallback {
+    #[default]
+    SansSerif,
+    Serif,
+    Monospace,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FontFile {
+    /// A file in the package's `fonts/` folder.
+    pub file: String,
+    #[serde(default)]
+    pub weight: FontWeight,
+    #[serde(default)]
+    pub italic: bool,
+}
+
+/// One weight, or the range a variable font covers: `weight = 400` or `weight = [100, 900]`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum FontWeight {
+    One(u16),
+    Range([u16; 2]),
+}
+
+impl Default for FontWeight {
+    fn default() -> Self {
+        Self::One(400)
+    }
+}
+
+impl FontWeight {
+    fn is_valid(self) -> bool {
+        let known = |weight: u16| (1..=1000).contains(&weight);
+
+        match self {
+            Self::One(weight) => known(weight),
+            Self::Range([lightest, boldest]) => known(lightest) && known(boldest) && lightest < boldest,
+        }
+    }
+}
+
+impl FontFile {
+    /// The `format()` hint browsers read before downloading the file.
+    pub fn format(&self) -> &'static str {
+        match self.file.rsplit('.').next() {
+            Some("woff2") => "woff2",
+            Some("woff") => "woff",
+            Some("otf") => "opentype",
+            _ => "truetype",
+        }
+    }
+}
+
+/// Which symbol of `icons.svg` stands for each of the admin's icons.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct IconPack {
+    /// What the admin calls the set, like `Font Awesome`.
+    pub label: String,
+    /// The admin's icon name to the id of a `<symbol>`. Icons left out keep the admin's own glyph.
+    pub map: std::collections::BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -448,6 +576,29 @@ impl Manifest {
 
     pub fn table(&self, name: &str) -> Option<&Table> {
         self.tables.iter().find(|table| table.name == name)
+    }
+
+    pub fn font(&self, name: &str) -> Option<&Font> {
+        self.fonts.iter().find(|font| font.name == name)
+    }
+
+    /// Every file the package must carry in its `fonts/` folder.
+    pub fn font_files(&self) -> impl Iterator<Item = &str> {
+        self.fonts
+            .iter()
+            .flat_map(|font| &font.files)
+            .map(|file| file.file.as_str())
+    }
+
+    /// Whether the plugin changes how the site or the admin looks.
+    pub fn has_appearance(&self) -> bool {
+        !self.themes.is_empty() || !self.fonts.is_empty() || self.icons.is_some()
+    }
+
+    /// Whether there is nothing for an administrator to weigh before turning the plugin on: it
+    /// runs no code and asks for no permission.
+    pub fn is_passive(&self) -> bool {
+        self.required_exports().is_empty() && self.permissions == Permissions::default()
     }
 
     /// The name of one of the plugin's tables in the site's database.
@@ -557,6 +708,11 @@ impl Manifest {
                 "tables, routes, capabilities, mail, scripts, filters, schedules, upgrade steps and menu links need api = {EXTENDED_API}"
             ));
         }
+        if self.api < APPEARANCE_API && self.uses_appearance_api() {
+            return Err(format!(
+                "themes, fonts, icon packs and menu icons need api = {APPEARANCE_API}"
+            ));
+        }
         if self.author.len() > 100 || self.description.len() > 1000 {
             return Err("author or description is too long".into());
         }
@@ -591,7 +747,12 @@ impl Manifest {
         self.validate_fields(&self.settings, false)?;
         self.validate_access()?;
         self.validate_routes()?;
+        self.validate_appearance()?;
         self.validate_hooks()
+    }
+
+    fn uses_appearance_api(&self) -> bool {
+        self.has_appearance() || self.admin_menu.iter().any(|entry| entry.icon.is_some())
     }
 
     fn uses_extended_api(&self) -> bool {
@@ -738,6 +899,88 @@ impl Manifest {
                 return Err(format!(
                     "menu entry \"{}\" needs a label, a path like /orders and a declared capability",
                     entry.label
+                ));
+            }
+            if entry.icon.as_ref().is_some_and(|icon| !is_icon_name(icon)) {
+                return Err(format!(
+                    "menu entry \"{}\": icon must be a name like cart or credit-card",
+                    entry.label
+                ));
+            }
+        }
+
+        Ok(())
+    }
+
+    fn validate_appearance(&self) -> Result<(), String> {
+        if self.fonts.len() > MAX_FONTS || self.font_files().count() > MAX_FONT_FILES {
+            return Err(format!(
+                "a plugin can ship at most {MAX_FONTS} fonts in {MAX_FONT_FILES} files"
+            ));
+        }
+
+        let mut names = HashSet::new();
+        let mut files = HashSet::new();
+        for font in &self.fonts {
+            if !is_identifier(&font.name) || BUILT_IN_FONTS.contains(&font.name.as_str()) || !names.insert(&font.name) {
+                return Err(format!(
+                    "font \"{}\" needs a unique snake_case name other than sans, serif and mono",
+                    font.name
+                ));
+            }
+            if !is_label(&font.family) || font.files.is_empty() {
+                return Err(format!("font \"{}\" needs a family and at least one file", font.name));
+            }
+
+            for file in &font.files {
+                if !is_font_file(&file.file) || !files.insert(&file.file) {
+                    return Err(format!(
+                        "font \"{}\": \"{}\" must be a .woff2, .woff, .ttf or .otf file listed once",
+                        font.name, file.file
+                    ));
+                }
+                if !file.weight.is_valid() {
+                    return Err(format!(
+                        "font \"{}\": weight is a number like 400, or a range like [100, 900]",
+                        font.name
+                    ));
+                }
+            }
+        }
+
+        if self.themes.len() > MAX_THEMES {
+            return Err(format!("a plugin can add at most {MAX_THEMES} themes"));
+        }
+
+        let mut themes = HashSet::new();
+        for theme in &self.themes {
+            if !is_identifier(&theme.name) || !themes.insert(&theme.name) {
+                return Err(format!("theme \"{}\" must be a unique snake_case name", theme.name));
+            }
+            if !is_label(&theme.label) || theme.description.len() > 300 {
+                return Err(format!(
+                    "theme \"{}\" needs a label, and a description of up to 300 characters",
+                    theme.name
+                ));
+            }
+
+            let knows_font = |font: &str| BUILT_IN_FONTS.contains(&font) || self.font(font).is_some();
+            theme
+                .design()
+                .validate(knows_font)
+                .map_err(|error| format!("theme \"{}\": {error}", theme.name))?;
+        }
+
+        let Some(icons) = &self.icons else {
+            return Ok(());
+        };
+        if !is_label(&icons.label) || icons.map.is_empty() || icons.map.len() > MAX_ICONS {
+            return Err(format!("icons needs a label and a map of 1 to {MAX_ICONS} icons"));
+        }
+        for (icon, symbol) in &icons.map {
+            if !is_icon_name(icon) || !is_symbol_id(symbol) {
+                return Err(format!(
+                    "icons.map: \"{icon}\" must be an icon name like log-out, given the id of a symbol in icons.svg"
                 ));
             }
         }
@@ -914,6 +1157,36 @@ fn is_host(value: &str) -> bool {
         })
 }
 
+/// The admin's icon names: lowercase words joined by dashes, like `credit-card`.
+fn is_icon_name(value: &str) -> bool {
+    (1..=40).contains(&value.len())
+        && value.starts_with(|c: char| c.is_ascii_lowercase())
+        && !value.ends_with('-')
+        && value
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+}
+
+/// What a `<symbol>` in an icon sprite may be called.
+pub fn is_symbol_id(value: &str) -> bool {
+    (1..=64).contains(&value.len()) && value.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
+/// A plain file name with a font's extension: nothing that could name a folder or a hidden file.
+pub fn is_font_file(value: &str) -> bool {
+    let known = [".woff2", ".woff", ".ttf", ".otf"]
+        .iter()
+        .any(|extension| value.len() > extension.len() && value.ends_with(extension));
+
+    known
+        && value.len() <= 100
+        && !value.starts_with('.')
+        && !value.contains("..")
+        && value
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+}
+
 fn is_label(value: &str) -> bool {
     !value.trim().is_empty() && value.len() <= 100
 }
@@ -990,7 +1263,7 @@ mod tests {
         let broken = [
             VALID.replace("pricing-table\"", "Pricing Table\""),
             VALID.replace("1.2.0", "one"),
-            VALID.replace("api = 1", "api = 3"),
+            VALID.replace("api = 1", "api = 4"),
             VALID.replace("api = 1", "api = 1\nmount = \"shop\""),
             VALID.replace("api.example.com", "https://api.example.com/"),
             VALID.replace(r#"options = ["none", "first"]"#, "options = []"),
@@ -1158,6 +1431,97 @@ mod tests {
                 .capabilities_of("subscriber", &["other:catalog_editor".to_owned()])
                 .is_empty()
         );
+    }
+
+    const LOOKS: &str = r##"
+        slug = "aurora"
+        name = "Aurora"
+        version = "1.0.0"
+        api = 3
+
+        [[fonts]]
+        name = "grotesk"
+        family = "Space Grotesk"
+        files = [
+            { file = "space-grotesk.woff2", weight = [300, 700] },
+            { file = "SpaceGrotesk-Italic.ttf", weight = 400, italic = true },
+        ]
+
+        [[themes]]
+        name = "night"
+        label = "Aurora Night"
+
+        [themes.colors]
+        background = "#0b1020"
+        accent = "#7c5cff"
+
+        [themes.typography]
+        body_font = "grotesk"
+        heading_font = "serif"
+        base_size = 17
+        heading_weight = 700
+
+        [themes.layout]
+        blog = "grid"
+
+        [icons]
+        label = "Line icons"
+
+        [icons.map]
+        dashboard = "house"
+        log-out = "door_open"
+    "##;
+
+    #[test]
+    fn a_plugin_can_be_a_theme_a_font_and_an_icon_pack_without_any_code() {
+        let manifest = Manifest::parse(LOOKS).expect("valid manifest");
+
+        assert!(manifest.required_exports().is_empty());
+        assert!(manifest.is_passive() && manifest.has_appearance());
+        assert_eq!(
+            manifest.font_files().collect::<Vec<_>>(),
+            ["space-grotesk.woff2", "SpaceGrotesk-Italic.ttf"]
+        );
+        assert_eq!(manifest.fonts[0].files[0].weight, FontWeight::Range([300, 700]));
+        assert_eq!(manifest.fonts[0].files[1].format(), "truetype");
+
+        let design = manifest.themes[0].design();
+        assert_eq!(design.colors.background.as_deref(), Some("#0b1020"));
+        assert_eq!(design.typography.body_font.as_deref(), Some("grotesk"));
+        assert_eq!(manifest.icons.expect("icons").map["log-out"], "door_open");
+    }
+
+    #[test]
+    fn looks_are_checked_before_anything_is_installed() {
+        let broken = [
+            LOOKS.replace("api = 3", "api = 2"),
+            LOOKS.replace("name = \"grotesk\"", "name = \"sans\""),
+            LOOKS.replace("space-grotesk.woff2", "../space-grotesk.woff2"),
+            LOOKS.replace("space-grotesk.woff2", "space-grotesk.exe"),
+            LOOKS.replace("SpaceGrotesk-Italic.ttf", "space-grotesk.woff2"),
+            LOOKS.replace("weight = [300, 700]", "weight = [700, 300]"),
+            LOOKS.replace("body_font = \"grotesk\"", "body_font = \"inter\""),
+            LOOKS.replace("#0b1020", "navy"),
+            LOOKS.replace("base_size = 17", "base_size = 60"),
+            LOOKS.replace("blog = \"grid\"", "blog = \"masonry\""),
+            LOOKS.replace("[themes.layout]", "[themes.spacing]"),
+            LOOKS.replace("dashboard = \"house\"", "Dashboard = \"house\""),
+            LOOKS.replace("\"door_open\"", "\"door open\""),
+            LOOKS.replace("label = \"Line icons\"", "label = \"\""),
+        ];
+
+        for source in broken {
+            assert!(Manifest::parse(&source).is_err(), "{source}");
+        }
+    }
+
+    #[test]
+    fn menu_entries_take_an_icon_from_api_3() {
+        let with_icon = EXTENDED.replace("path = \"/products\"", "path = \"/products\"\n        icon = \"cart\"");
+
+        assert!(Manifest::parse(&with_icon).is_err());
+        assert!(Manifest::parse(&with_icon.replace("api = 2", "api = 3")).is_ok());
+        assert!(Manifest::parse(&with_icon.replace("api = 2", "api = 3").replace("\"cart\"", "\"Cart!\"")).is_err());
     }
 
     #[test]

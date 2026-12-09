@@ -5,8 +5,9 @@ use laravel::prelude::*;
 use laravel::routing::{Action, resource};
 
 use crate::http::handlers::admin::{
-    categories as admin_categories, comments as admin_comments, dashboard, media, menus, pages as admin_pages,
-    plugins as admin_plugins, posts, profile, settings, tags as admin_tags, theme, users, webhooks,
+    appearance, categories as admin_categories, comments as admin_comments, dashboard, media, menus,
+    pages as admin_pages, plugins as admin_plugins, posts, profile, settings, tags as admin_tags, themes, users,
+    webhooks,
 };
 use crate::http::handlers::auth::{login, register};
 use crate::http::handlers::{blog, categories, comments, feed, home, locale, pages, plugins, sitemap, tags};
@@ -26,6 +27,9 @@ pub fn routes(route: &mut Router) {
     route.get("/plugins/{plugin}/style.css", plugins::style::show);
     route.get("/plugins/{plugin}/icon.svg", plugins::icon::show);
     route.get("/plugins/{plugin}/script.js", plugins::script::show);
+    route.get("/plugins/{plugin}/fonts.css", plugins::fonts::index);
+    route.get("/plugins/{plugin}/fonts/{file}", plugins::fonts::show);
+    route.get("/plugins/{plugin}/icons.svg", plugins::icons::show);
 
     route.middleware(RedirectIfAuthenticated).group(|route| {
         route.get("/login", login::create);
@@ -117,7 +121,14 @@ pub fn routes(route: &mut Router) {
 
             resource!(menus).except([Action::Create, Action::Show, Action::Edit]);
             resource!(settings).single();
-            resource!(theme).single();
+            route.prefix("/themes").group(|route| {
+                route.get("/", themes::index);
+                route.post("/", themes::store).middleware(LimitUploads::megabytes(25));
+                route.get("/{theme}/edit", themes::edit);
+                route.put("/{theme}", themes::update);
+                route.post("/{theme}/activation", themes::activation::store);
+            });
+            route.put("/appearance", appearance::update);
             resource!(users).except([Action::Show]);
             resource!(profile).single();
             route.put("/profile/password", profile::password::update);

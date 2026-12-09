@@ -27,6 +27,7 @@ thiserror = "2"
 tokio = { version = "1", features = ["fs", "io-util", "macros", "rt"] }
 toml = "0.9"
 tracing = "0.1"
+xmlparser = "0.13"
 zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
 
 # Line tables keep panic and backtrace locations while making builds faster and binaries smaller.

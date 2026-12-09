@@ -8,6 +8,10 @@ own tables, and network access only to hosts an administrator approved.
 A small plugin adds a block (`plugins-src/callout/`). A large one adds a whole feature: `plugins-src/shop/`
 is a store with its own tables, pages, admin screens, roles and API, and `plugins-src/demopay/` extends it.
 
+A plugin can also change how things look without running anything: `plugins-src/aurora/` adds two themes
+and the fonts they use, and `plugins-src/fontawesome/` redraws the admin's icons. Those have no
+`plugin.wasm` at all. See [Themes, fonts and icons](#themes-fonts-and-icons-api-3).
+
 - [Managing plugins](#managing-plugins)
 - [What a plugin can do](#what-a-plugin-can-do)
 - [Writing a plugin](#writing-a-plugin)
@@ -15,6 +19,7 @@ is a store with its own tables, pages, admin screens, roles and API, and `plugin
 - [Hooks](#hooks)
 - [Host functions](#host-functions)
 - [Larger plugins (API 2)](#larger-plugins-api-2)
+- [Themes, fonts and icons (API 3)](#themes-fonts-and-icons-api-3)
 - [Webhooks and the REST API](#webhooks-and-the-rest-api)
 - [Packaging and publishing](#packaging-and-publishing)
 - [How it is built](#how-it-is-built)
@@ -34,6 +39,10 @@ Administrators manage plugins under **Plugins** in the admin sidebar.
 
 A plugin can also be dropped into the `plugins/` folder on the server as `plugins/<slug>/`. It appears in
 the list turned off the next time the Plugins screen is opened.
+
+Packages of themes, fonts and icons can be installed from **Themes** as well, with the same upload or
+GitHub form. Installed there, a package that runs no code and asks for no permission is turned on at once.
+It is still a plugin: it is listed, updated, rolled back and deleted under Plugins.
 
 **From the command line.** `plugin:install` installs or updates a plugin without opening the admin, which
 suits deploy scripts and servers you reach over SSH. It runs the same validation as the Plugins screen.
@@ -57,16 +66,25 @@ reason when the package is refused, and nothing is installed.
 **Installing from GitHub** downloads the latest release (or the tag you name) of a public repository. If the
 release has a `.zip` or `.tar.gz` asset, that is the package. Otherwise FreyaCMS reads `plugin.toml`,
 `plugin.wasm` and the optional files from the root of the repository at that tag, so the built
-`plugin.wasm` must be committed. FreyaCMS never compiles plugins.
+`plugin.wasm` must be committed. FreyaCMS never compiles plugins. Font files are read from the
+repository's `fonts/` folder, which must hold exactly the fonts the manifest lists.
 
 **Validation.** Nothing is written to `plugins/` until the whole package passes:
 
 1. The archive is at most 24 MB, has no absolute paths, `..` segments or links, and (for uploads and
-   release assets) contains only `plugin.toml`, `plugin.wasm`, `icon.svg`, `style.css`, `script.js`, `README.md` and `LICENSE`.
+   release assets) contains only `plugin.toml`, `plugin.wasm`, `icon.svg`, `icons.svg`, `style.css`,
+   `script.js`, `README.md`, `LICENSE` and a `fonts/` folder of font files.
 2. The manifest parses, targets a supported `api` version, and declares only known field kinds and events.
-3. `plugin.wasm` compiles and exports every hook the manifest declares. It is not run.
+   Theme colors, sizes and weights are within their ranges.
+3. `plugin.wasm` compiles and exports every hook the manifest declares. It is not run. A plugin whose
+   manifest declares nothing that runs needs no `plugin.wasm`.
 4. `style.css` only contains plain rules and `@media` blocks, and is rewritten so every selector is scoped
    to `.plugin-<slug>`.
+5. `fonts/` holds exactly the files the manifest lists, and each one starts like the kind of font its
+   extension says.
+6. `icons.svg` is rebuilt from scratch, keeping only the symbols the manifest maps and only shapes and
+   the attributes that draw them. A sprite containing anything else (scripts, links, images, styles,
+   references to other files) is refused.
 
 Files are staged in `plugins/_staging/<random>/` and that folder is removed whether the install succeeds or
 fails. A scheduled task clears any staging folder older than an hour, in case the server stopped mid-install.
@@ -93,8 +111,13 @@ The folder is `plugins/` by default. Set `PLUGINS_ROOT` to move it, and make sur
 | Lay its pages out with page templates, and choose their menus | `template`, `blocks` and `menus` in a page answer | No |
 | Offer its pages to the menu builder | `hooks.menu_links` and a `menu_links` export | Shown on the plugin's card |
 | Run its own JavaScript for visitors | `script.js` and `permissions.scripts` | Yes |
+| Add themes to the site | `[[themes]]` | No |
+| Add fonts any theme can use | `[[fonts]]` and the `fonts/` folder | No |
+| Redraw the admin's icons | `[icons]` and `icons.svg` | No |
+| Give its admin menu entries an icon | `icon` on `[[admin_menu]]` | No |
 
-The last ten need `api = 2`, and are described under [Larger plugins](#larger-plugins-api-2).
+The ten before these need `api = 2`, and are described under [Larger plugins](#larger-plugins-api-2).
+The last four need `api = 3`: see [Themes, fonts and icons](#themes-fonts-and-icons-api-3).
 
 A plugin never runs JavaScript in the admin, and runs it on the site only with the `scripts` permission.
 Block HTML is sanitized with the same rules as the built-in HTML block, plus classes that start with the
@@ -155,7 +178,7 @@ name = "Pricing table"
 version = "1.2.0"               # semantic version; updates must be higher
 author = "Jane Doe"
 description = "Plans side by side."
-api = 1                         # the plugin API version this plugin targets: 1, or 2 for larger plugins
+api = 1                         # the plugin API version this plugin targets: 1, 2 for larger plugins, 3 for looks
 
 [permissions]
 http = ["api.example.com"]      # bare host names the plugin may call
@@ -548,6 +571,151 @@ answering a filter can't apply filters of its own.
 | `on_filter` | When another plugin applies a filter this one answers | `{ "filter", "value", "settings" }` | `{ "value": … }` |
 | `on_upgrade` | When turned on for the first time, and once for each higher version. Limit: 60 s. | `{ "from", "to", "settings" }` | `{}`, or `{ "error": "…" }` to stop |
 
+## Themes, fonts and icons (API 3)
+
+With `api = 3` a plugin can add themes, fonts and an icon set. All three are declared in the manifest
+and none of them runs code, so a plugin made only of these has no `plugin.wasm`, asks for no permission
+and works as soon as it is turned on. A plugin can also mix them with blocks, routes and everything
+else; then it needs its module and an administrator's approval like any other.
+
+Site owners manage all of it under **Themes** in the admin sidebar:
+
+| Action | What happens |
+| --- | --- |
+| Activate | The site wears that theme. Content is not touched. |
+| Customize | Change any of the theme's options, with a live preview. Changes are kept per theme, so switching themes and back loses nothing. Each option can be reset to the theme's own value. |
+| Install | Upload a package or enter a GitHub repository, as under Plugins. |
+| Icons | Choose which installed icon set draws the admin. |
+
+When a theme's plugin is turned off or deleted, the site shows the Classic theme until it is back. A
+font that is no longer installed falls back the same way. The owner's choices are kept.
+
+### Themes
+
+```toml
+api = 3
+
+[[themes]]
+name = "night"                    # snake_case; the theme's id is <slug>:<name>, here aurora:night
+label = "Aurora Night"
+description = "Deep blue with a violet accent."
+
+[themes.colors]                   # each one #rrggbb
+background = "#0b1020"
+text = "#e6e9f5"
+muted = "#98a2c3"                 # dates, captions, secondary text
+surface = "#141b33"               # cards, code, quotes
+border = "#273056"
+accent = "#8b7bff"                # links and buttons
+
+[themes.typography]
+body_font = "grotesk"             # sans, serif, mono, or the name of a font in this plugin
+heading_font = "fraunces"         # left out, headings use the body font
+base_size = 17                    # pixels, 12 to 24
+line_height = 1.7                 # 1 to 2.5
+body_weight = 400                 # 100 to 900, in hundreds
+heading_scale = 1.1               # 0.75 to 1.75, multiplies every heading size
+heading_weight = 700
+heading_style = "normal"          # normal or italic
+heading_transform = "none"        # none or uppercase
+
+[themes.layout]
+blog = "grid"                     # sidebar, centered or grid
+reading_width = "wide"            # normal or wide
+```
+
+Every table and every option is optional. One left out keeps the value of the Classic theme, so a theme
+can be as small as a name, a label and an accent color. A plugin can add up to 12 themes.
+
+These are the same options the owner sees under Customize. What the owner changes is layered on top of
+what the theme declares, option by option, so updating a theme changes everything the owner left alone.
+
+Themes are values, not templates or CSS: a theme can't add markup or rules of its own. To style the
+blocks and pages a plugin renders, use its `style.css` as before.
+
+### Fonts
+
+```toml
+[[fonts]]
+name = "grotesk"                  # snake_case; the font's id is <slug>:<name>
+family = "Space Grotesk"          # the name shown in the font menus
+fallback = "sans-serif"           # sans-serif (the default), serif or monospace, used while it loads
+files = [
+    { file = "space-grotesk-400.woff2", weight = 400 },
+    { file = "space-grotesk-700.woff2", weight = 700 },
+    { file = "space-grotesk-italic.woff2", weight = 400, italic = true },
+    { file = "space-grotesk-variable.woff2", weight = [300, 700] },   # a variable font's range
+]
+```
+
+The files go in the package's `fonts/` folder: `.woff2`, `.woff`, `.ttf` or `.otf`, at most 2 MB each,
+up to 12 fonts in 30 files. FreyaCMS serves them from the site itself and writes the `@font-face` rules,
+so visitors' browsers never contact a font service. The stylesheet is only loaded on a site whose look
+uses one of the plugin's fonts.
+
+An installed font can be chosen for the body or the headings of any theme under Customize, not only for
+the themes of the plugin that brought it. A plugin can ship fonts and no themes.
+
+### Icon sets
+
+The admin draws its icons by name: `dashboard`, `posts`, `settings` and so on. Out of the box each name
+is a [Heroicon](https://heroicons.com). A plugin can say which symbol of its own to draw instead:
+
+```toml
+[icons]
+label = "Font Awesome"            # shown where the owner chooses an icon set
+
+[icons.map]                       # admin icon name = id of a <symbol> in icons.svg
+dashboard = "gauge-high"
+posts = "newspaper"
+settings = "gear"
+log-out = "right-from-bracket"
+```
+
+`icons.svg`, at the root of the package, is an SVG sprite: one `<symbol>` per icon, each with an `id` and
+a `viewBox`.
+
+```xml
+<svg xmlns="http://www.w3.org/2000/svg">
+  <symbol id="gear" viewBox="0 0 512 512"><path d="M195 9.6 ..."/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+    <path d="M12 4.5v15m7.5-7.5h-15"/>
+  </symbol>
+</svg>
+```
+
+Icons are filled with the text color around them. A set drawn with lines instead puts
+`fill="none" stroke="currentColor"` on its symbols, as the second one above does. Most icon libraries
+publish a sprite in this shape (Font Awesome's `sprites/solid.svg`, Bootstrap Icons' `bootstrap-icons.svg`,
+Tabler's `tabler-sprite.svg`), so making a set is mostly writing the map. `plugins-src/fontawesome/` is
+a complete example.
+
+A name the map leaves out keeps its Heroicon, so a set can be partial. Only mapped symbols are kept at
+install time, so shipping a library's whole sprite (up to 1 MB) costs nothing afterwards. The symbols may
+contain `path`, `circle`, `ellipse`, `rect`, `line`, `polyline`, `polygon` and `g` only.
+
+The names an icon set can redraw, up to 300 per set:
+
+| Group | Names |
+| --- | --- |
+| Navigation | `dashboard` `posts` `pages` `media` `categories` `tags` `comments` `menus` `themes` `settings` `users` `plugins` `webhooks` `profile` `website` `log-out` `menu` |
+| Actions | `add` `edit` `delete` `search` `view` `close` `back` `check` `upload` `download` `import` `external-link` `customize` |
+| Status | `info` `warning` `published` `draft` `pending` `scheduled` |
+| For plugins | `store` `cart` `bag` `box` `orders` `credit-card` `money` `truck` `gift` `ticket` `chart` `table` `list` `document` `inbox` `mail` `bell` `calendar` `map` `star` `heart` `key` `lock` `link` `code` |
+
+### Icons for a plugin's admin menu
+
+From `api = 3` an `[[admin_menu]]` entry can name one of those icons. It is drawn with whichever icon
+set the owner chose. Without one, the entry gets the `plugins` icon.
+
+```toml
+[[admin_menu]]
+label = "Orders"
+path = "/orders"
+capability = "manage_orders"
+icon = "orders"
+```
+
 ## Webhooks and the REST API
 
 **Webhooks** (Admin → Webhooks, for administrators) tell another system about events: the site's own
@@ -583,13 +751,18 @@ A package is an archive with the plugin's files at its root or inside one folder
 
 ```
 plugin.toml     required
-plugin.wasm     required
+plugin.wasm     required when the manifest declares anything that runs: blocks, hooks, routes
 icon.svg        optional, shown on the Plugins screen
+icons.svg       required with [icons]: the sprite its map points into
+fonts/          required with [[fonts]]: the font files the manifest lists, and nothing else
 style.css       optional, scoped to the plugin's blocks and pages
 script.js       optional, served to visitors only with the scripts permission
 README.md       optional
 LICENSE         optional
 ```
+
+`plugins-src/build.sh <plugin>` builds that archive. It compiles the module when the plugin has a
+`Cargo.toml`, and only packages the files when it doesn't.
 
 To publish on GitHub, create a release and attach the archive that `plugins-src/build.sh` produced.
 Site owners then install it with `owner/name`.
@@ -608,6 +781,12 @@ Site owners then install it with `owner/name`.
 | Webhooks and the REST API | `src/actions/webhooks.rs`, `src/jobs/webhook_delivery.rs`, `src/http/handlers/api/` |
 | Install, update, roll back, GitHub download, folder discovery | `src/actions/plugins/install.rs` |
 | The `plugin:install` command | `src/console/plugin_install.rs` |
+| Theme options, their ranges and how they layer | `src/support/design.rs` |
+| The catalog of themes, fonts and icon sets, and resolving the look a site wears | `src/actions/themes.rs` |
+| Rebuilding icon sprites and checking font files | `clean_sprite` and `check_font` in `src/support/plugins/assets.rs` |
+| Serving a plugin's fonts and sprite | `src/http/handlers/plugins/fonts.rs`, `icons.rs` |
+| The Themes screens | `src/http/handlers/admin/themes.rs`, `themes/activation.rs`, `appearance.rs`, `resources/js/pages/Admin/Themes/` |
+| Applying a look on the site, and the admin's icons | `resources/js/lib/theme.ts`, `resources/css/app.css`, `resources/js/components/Icon.tsx` |
 | The `plugin` block variant and its sanitizer | `src/actions/blocks.rs` |
 | Queued event delivery and re-rendering after updates | `src/jobs/` |
 | Admin screens and the preview endpoint | `src/http/handlers/admin/plugins/`, `resources/js/pages/Admin/Plugins/` |
@@ -615,3 +794,4 @@ Site owners then install it with `owner/name`.
 | Editor support | `resources/js/components/editor/blocks.tsx`, `PluginFields.tsx` |
 | Tests, with a deliberately misbehaving plugin | `tests/plugins.rs`, `tests/plugin_install.rs`, `tests/fixtures/plugins/` |
 | The shop, end to end | `tests/shop.rs`, `tests/webhooks.rs`, `tests/api.rs` |
+| Themes, fonts and icon sets, including the two sample packages | `tests/themes.rs` |

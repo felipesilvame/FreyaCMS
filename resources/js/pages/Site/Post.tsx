@@ -172,7 +172,7 @@ export default function PostPage({
     comments_closed_notice,
     preview,
 }: Props) {
-    const { site, auth } = usePage<SharedProps>().props;
+    const { site, theme, auth } = usePage<SharedProps>().props;
     const { t, rich, formatDate } = useI18n();
     const isPage = post.kind === 'page';
     const topLevel = comments.filter((comment) => comment.parent_id === null);
@@ -181,7 +181,7 @@ export default function PostPage({
     const editUrl = isPage ? `/admin/pages/${post.id}/edit` : `/admin/posts/${post.id}/edit`;
 
     return (
-        <article className={cn('mx-auto w-full px-4 py-10 sm:px-6', contentWidth(post, site.theme))}>
+        <article className={cn('mx-auto w-full px-4 py-10 sm:px-6', contentWidth(post, theme))}>
             {preview && (
                 <div className="mb-6 flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-300 bg-amber-50 px-4 py-2 text-sm text-amber-900">
                     <span>
@@ -207,9 +207,7 @@ export default function PostPage({
                         ))}
                     </p>
                 )}
-                <h1
-                    className={cn('text-4xl leading-tight font-semibold tracking-tight', !post.show_title && 'sr-only')}
-                >
+                <h1 className={cn('text-4xl leading-tight tracking-tight', !post.show_title && 'sr-only')}>
                     {post.title}
                 </h1>
                 {!isPage && (
@@ -273,7 +271,7 @@ export default function PostPage({
                     aria-labelledby="comments-heading"
                     className="mt-12 border-t border-site-border pt-8"
                 >
-                    <h2 id="comments-heading" className="text-2xl font-semibold">
+                    <h2 id="comments-heading" className="text-2xl">
                         {comments.length === 0
                             ? t('site.comments')
                             : t('site.comment_count', { count: comments.length })}
@@ -296,7 +294,7 @@ export default function PostPage({
                     <div className="mt-8">
                         {preview ? null : can_comment ? (
                             <>
-                                <h3 className="mb-3 text-lg font-semibold">{t('site.leave_comment')}</h3>
+                                <h3 className="mb-3 text-lg">{t('site.leave_comment')}</h3>
                                 {site.comment_moderation && !auth.user && (
                                     <p className="mb-3 text-sm text-site-muted">{t('site.moderation_notice')}</p>
                                 )}

@@ -670,7 +670,9 @@ async fn plugin_roles_open_only_their_own_screens(app: Application) -> laravel::
         .assert_ok()
         .assert_inertia()
         .component("Admin/Plugins/Screen")
-        .has_count("plugins.menus.0.items", 2);
+        .has_count("plugins.menus.0.items", 2)
+        .equals("plugins.menus.0.items.0.icon", "chart")
+        .equals("plugins.menus.0.items.1.icon", "orders");
     app.get("/admin/x/shop").acting_as(&clerk).await.assert_ok();
     app.get("/admin/x/shop/products")
         .acting_as(&clerk)

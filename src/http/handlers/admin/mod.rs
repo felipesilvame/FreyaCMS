@@ -1,3 +1,4 @@
+pub mod appearance;
 pub mod categories;
 pub mod comments;
 pub mod dashboard;
@@ -9,6 +10,6 @@ pub mod posts;
 pub mod profile;
 pub mod settings;
 pub mod tags;
-pub mod theme;
+pub mod themes;
 pub mod users;
 pub mod webhooks;

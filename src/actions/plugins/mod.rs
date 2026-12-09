@@ -186,7 +186,6 @@ pub fn capabilities(plugin: &Plugin, user: &User) -> Vec<String> {
         .collect()
 }
 
-/// The sidebar links enabled plugins add for this user, grouped by plugin.
 /// The roles enabled plugins add, for the screen that assigns them to users.
 pub async fn roles() -> laravel::Result<Vec<Value>> {
     Ok(enabled()
@@ -204,20 +203,27 @@ pub async fn roles() -> laravel::Result<Vec<Value>> {
         .collect())
 }
 
-pub async fn admin_menu(user: Option<&User>) -> laravel::Result<Vec<Value>> {
+/// The sidebar links these plugins add for this user, grouped by plugin.
+pub fn admin_menu(plugins: &[Plugin], user: Option<&User>) -> Vec<Value> {
     let Some(user) = user else {
-        return Ok(Vec::new());
+        return Vec::new();
     };
 
     let mut menus = Vec::new();
-    for plugin in enabled().await? {
-        let granted = capabilities(&plugin, user);
+    for plugin in plugins {
+        let granted = capabilities(plugin, user);
         let items: Vec<Value> = plugin
             .manifest
             .admin_menu
             .iter()
             .filter(|entry| entry.capability.as_ref().is_none_or(|name| granted.contains(name)))
-            .map(|entry| json!({ "label": entry.label, "href": format!("{}{}", plugin.admin_prefix(), entry.path.trim_end_matches('/')) }))
+            .map(|entry| {
+                json!({
+                    "label": entry.label,
+                    "href": format!("{}{}", plugin.admin_prefix(), entry.path.trim_end_matches('/')),
+                    "icon": entry.icon,
+                })
+            })
             .collect();
 
         if !items.is_empty() {
@@ -225,22 +231,21 @@ pub async fn admin_menu(user: Option<&User>) -> laravel::Result<Vec<Value>> {
         }
     }
 
-    Ok(menus)
+    menus
 }
 
 /// The scripts approved plugins load on public pages. Signed-in staff never get them, so a plugin's
 /// script can't act with an editor's or administrator's rights.
-pub async fn scripts(user: Option<&User>) -> laravel::Result<Vec<String>> {
+pub fn scripts(plugins: &[Plugin], user: Option<&User>) -> Vec<String> {
     if user.is_some_and(User::is_writer) {
-        return Ok(Vec::new());
+        return Vec::new();
     }
 
-    Ok(enabled()
-        .await?
+    plugins
         .iter()
         .filter(|plugin| plugin.granted().scripts)
         .map(|plugin| format!("/plugins/{}/script.js?v={}", plugin.slug, plugin.version))
-        .collect())
+        .collect()
 }
 
 /// Render every plugin block, top level and inside columns, with its plugin's current version.

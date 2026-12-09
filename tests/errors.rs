@@ -1,11 +1,15 @@
 use app::models::{SiteSettings, User};
+use app::support::design::Design;
 use laravel::testing::prelude::*;
 
 #[laravel::test]
 async fn unknown_urls_render_the_error_page_in_the_sites_theme(app: Application) -> laravel::Result<()> {
+    let mut accented = Design::default();
+    accented.colors.accent = Some("#e11d48".into());
+
     let mut site = SiteSettings::load().await?;
     site.theme = "midnight".into();
-    site.accent_color = "#e11d48".into();
+    site.customizations.insert("midnight".into(), accented);
     site.save().await?;
 
     app.get("/no/such/page")
@@ -14,8 +18,9 @@ async fn unknown_urls_render_the_error_page_in_the_sites_theme(app: Application)
         .assert_inertia()
         .component("Error")
         .equals("error.status", 404)
-        .equals("site.theme", "midnight")
-        .equals("site.accent_color", "#e11d48");
+        .equals("theme.theme", "midnight")
+        .equals("theme.colors.background", "#0f172a")
+        .equals("theme.colors.accent", "#e11d48");
 
     Ok(())
 }
@@ -45,12 +50,9 @@ async fn error_pages_show_the_site_frame_chosen_for_their_class(app: Application
         .equals("site.error_pages.client.show_header", true)
         .equals("site.error_pages.server.show_footer", true);
 
-    app.put("/admin/theme")
+    app.put("/admin/appearance")
         .acting_as(&admin)
         .json(json!({
-            "theme": "classic",
-            "accent_color": "#2563eb",
-            "font": "sans",
             "error_pages": {
                 "client": { "show_header": true, "show_navigation": false, "show_footer": true },
                 "server": { "show_header": false, "show_navigation": false, "show_footer": false },

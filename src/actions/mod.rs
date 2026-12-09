@@ -4,4 +4,5 @@ pub mod menus;
 pub mod plugins;
 pub mod posts;
 pub mod templates;
+pub mod themes;
 pub mod webhooks;

@@ -14,13 +14,13 @@ interface Props {
 
 /** A page a plugin serves under its own address, such as a shop's cart, drawn inside the site's theme. */
 export default function PluginPage({ plugin, page }: Props) {
-    const { site, errors } = usePage<SharedProps & { errors?: Record<string, string> }>().props;
+    const { theme, errors } = usePage<SharedProps & { errors?: Record<string, string> }>().props;
     const { t } = useI18n();
     const problems = Object.values(errors ?? {}).filter((message) => typeof message === 'string');
 
     return (
         <article
-            className={cn('mx-auto w-full px-4 py-10 sm:px-6', contentWidth({ content_width: page.width }, site.theme))}
+            className={cn('mx-auto w-full px-4 py-10 sm:px-6', contentWidth({ content_width: page.width }, theme))}
         >
             {/* React hoists the stylesheet into <head> and loads each plugin's only once per page. */}
             <link
@@ -29,12 +29,7 @@ export default function PluginPage({ plugin, page }: Props) {
                 precedence="default"
             />
 
-            <h1
-                className={cn(
-                    'mb-8 text-4xl leading-tight font-semibold tracking-tight',
-                    !page.show_title && 'sr-only',
-                )}
-            >
+            <h1 className={cn('mb-8 text-4xl leading-tight tracking-tight', !page.show_title && 'sr-only')}>
                 {page.title}
             </h1>
 

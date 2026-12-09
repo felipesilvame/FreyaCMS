@@ -1,6 +1,7 @@
 import { Link, router } from '@inertiajs/react';
 import { useState } from 'react';
 import Pagination from '@/components/Pagination';
+import Icon from '@/components/Icon';
 import { Badge, Button, EmptyState, Input, LinkButton, PageHeader, Select } from '@/components/ui';
 import { useI18n } from '@/i18n';
 import AdminLayout from '@/layouts/AdminLayout';
@@ -34,7 +35,12 @@ export default function Index({ users, filters, roles }: Props) {
             <PageHeader
                 title={t('users.title')}
                 description={t('users.intro')}
-                actions={<LinkButton href="/admin/users/create">{t('users.add')}</LinkButton>}
+                actions={
+                    <LinkButton href="/admin/users/create">
+                        <Icon name="add" className="size-4" />
+                        {t('users.add')}
+                    </LinkButton>
+                }
             />
 
             <div className="mb-4 flex flex-wrap items-center gap-2">

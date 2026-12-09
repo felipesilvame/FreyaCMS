@@ -3,14 +3,9 @@ import type { ReactNode } from 'react';
 import { useEffect, useState } from 'react';
 import Toast from '@/components/Toast';
 import { useI18n } from '@/i18n';
+import { useSiteTheme } from '@/lib/theme';
 import { cn } from '@/lib/utils';
 import type { MenuNode, PageChrome, PluginPageChrome, SharedProps } from '@/types';
-
-export const siteFonts: Record<string, string> = {
-    sans: 'font-sans',
-    serif: 'font-serif',
-    mono: 'font-mono',
-};
 
 function isExternal(url: string): boolean {
     return /^https?:\/\//i.test(url);
@@ -101,6 +96,7 @@ export default function SiteLayout({ children, chrome }: { children: ReactNode; 
         chrome: pluginChrome,
     } = usePage<SharedProps & { post?: Partial<PageChrome>; chrome?: Partial<PluginPageChrome> }>().props;
     const { t } = useI18n();
+    const theme = useSiteTheme();
     const [open, setOpen] = useState(false);
     const scripts = (plugins?.scripts ?? []).join('\n');
 
@@ -130,12 +126,9 @@ export default function SiteLayout({ children, chrome }: { children: ReactNode; 
 
     return (
         <div
-            data-theme={site.theme}
-            style={{ '--accent': site.accent_color } as React.CSSProperties}
-            className={cn(
-                'flex min-h-screen flex-col bg-site-bg text-site-fg antialiased',
-                siteFonts[site.font] ?? 'font-sans',
-            )}
+            data-theme={theme.look.theme}
+            style={theme.style}
+            className="flex min-h-screen flex-col bg-site-bg text-site-fg antialiased"
         >
             <a
                 href="#main"
@@ -154,7 +147,10 @@ export default function SiteLayout({ children, chrome }: { children: ReactNode; 
                     >
                         {showHeader && (
                             <div>
-                                <Link href="/" className="text-xl font-semibold tracking-tight">
+                                <Link
+                                    href="/"
+                                    className="font-(family-name:--site-font-heading) text-xl font-semibold tracking-tight"
+                                >
                                     {site.site_title}
                                 </Link>
                                 {site.tagline && <p className="text-xs text-site-muted">{site.tagline}</p>}

@@ -1,6 +1,7 @@
 import { Link, router } from '@inertiajs/react';
 import { useState } from 'react';
 import PluginFields from '@/components/PluginFields';
+import Icon from '@/components/Icon';
 import { Button, Card, PageHeader } from '@/components/ui';
 import { useI18n } from '@/i18n';
 import AdminLayout from '@/layouts/AdminLayout';
@@ -41,8 +42,12 @@ export default function Settings({ plugin, fields, settings }: Props) {
                 title={t('plugins.settings_title', { name: plugin.name })}
                 description={plugin.description}
                 actions={
-                    <Link href="/admin/plugins" className="text-sm text-slate-600 hover:text-slate-900">
-                        ← {t('plugins.settings_back')}
+                    <Link
+                        href="/admin/plugins"
+                        className="inline-flex items-center gap-1.5 text-sm text-slate-600 hover:text-slate-900"
+                    >
+                        <Icon name="back" className="size-4" />
+                        {t('plugins.settings_back')}
                     </Link>
                 }
             />

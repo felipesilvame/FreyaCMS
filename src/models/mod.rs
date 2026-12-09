@@ -17,7 +17,7 @@ pub use menu::{Menu, MenuFactory, MenuItem, MenuItemFactory, MenuLocation, MenuP
 pub use plugin::{Plugin, PluginDatum, PluginSource};
 pub use post::{ContentWidth, Post, PostFactory, PostKind, PostPolicy, PostStatus};
 pub use post_revision::{PostRevision, PostRevisionFactory};
-pub use setting::{ErrorPages, PageChrome, Setting, SitePolicy, SiteSettings, THEMES};
+pub use setting::{ErrorPages, PageChrome, Setting, SitePolicy, SiteSettings};
 pub use tag::{Tag, TagFactory, TagPolicy};
 pub use user::{Role, User, UserFactory, UserPolicy};
 pub use webhook::Webhook;

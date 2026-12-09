@@ -57,53 +57,6 @@ async fn administrators_change_site_settings(app: Application) -> laravel::Resul
 }
 
 #[laravel::test]
-async fn themes_change_the_look_without_touching_content(app: Application) -> laravel::Result<()> {
-    let admin = User::factory().administrator().create().await?;
-    let editor = User::factory().editor().create().await?;
-    let post = create!(Post::factory().published() { author: &editor, title: "Unchanged" }).await?;
-
-    app.get("/admin/theme").acting_as(&editor).await.assert_forbidden();
-    app.get("/admin/theme")
-        .acting_as(&admin)
-        .await
-        .assert_ok()
-        .assert_inertia()
-        .component("Admin/Theme/Show")
-        .has_count("themes", 4);
-
-    app.put("/admin/theme")
-        .acting_as(&admin)
-        .form([
-            ("theme", "midnight"),
-            ("accent_color", "#ff8800"),
-            ("font", "serif"),
-            ("footer_text", "Made with Rust"),
-        ])
-        .await
-        .assert_redirect();
-
-    let settings = SiteSettings::load().await?;
-    assert_eq!(settings.theme, "midnight");
-    assert_eq!(settings.accent_color, "#ff8800");
-
-    app.get(format!("/blog/{}", post.slug))
-        .await
-        .assert_inertia()
-        .equals("site.theme", "midnight")
-        .equals("site.font", "serif")
-        .equals("post.title", "Unchanged");
-
-    app.put("/admin/theme")
-        .acting_as(&admin)
-        .from("/admin/theme")
-        .form([("theme", "neon"), ("accent_color", "red"), ("font", "serif")])
-        .await
-        .assert_redirect_back_with_errors(&["theme", "accent_color"]);
-
-    Ok(())
-}
-
-#[laravel::test]
 async fn only_published_pages_can_become_the_front_page(app: Application) -> laravel::Result<()> {
     let admin = User::factory().administrator().create().await?;
     let about = create!(Post::factory().page().published() { author: &admin, title: "About" }).await?;

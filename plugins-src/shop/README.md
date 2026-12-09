@@ -24,13 +24,13 @@ It is a plugin (API 2). It needs the **database** and **mail** permissions, and 
 ## Installing
 
 ```bash
-plugins-src/build.sh shop        # writes plugins-src/shop/dist/shop-1.2.0.zip
+plugins-src/build.sh shop        # writes plugins-src/shop/dist/shop-1.3.0.zip
 ```
 
 Upload the zip under **Plugins** in the admin and turn it on, or from the server:
 
 ```bash
-./target/release/portfolio plugin:install plugins-src/shop/dist/shop-1.2.0.zip --enable
+./target/release/portfolio plugin:install plugins-src/shop/dist/shop-1.3.0.zip --enable
 ```
 
 Turning it on creates its tables (`px_shop__products`, `px_shop__orders`, …) and its first stock location,

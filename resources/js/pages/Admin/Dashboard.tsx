@@ -1,4 +1,6 @@
 import { Link, usePage } from '@inertiajs/react';
+import Icon from '@/components/Icon';
+import type { IconName } from '@/components/Icon';
 import { Badge, Card, EmptyState, LinkButton, PageHeader } from '@/components/ui';
 import AdminLayout from '@/layouts/AdminLayout';
 import { useI18n } from '@/i18n';
@@ -29,27 +31,40 @@ export default function Dashboard({ stats, recent_posts, recent_comments }: Prop
     const can = auth.can;
 
     const tiles = [
-        can.posts && { label: t('dashboard.tiles.posts'), value: stats.posts, href: '/admin/posts' },
+        can.posts && { label: t('dashboard.tiles.posts'), value: stats.posts, href: '/admin/posts', icon: 'posts' },
         can.posts && {
             label: t('dashboard.tiles.published'),
             value: stats.published,
             href: '/admin/posts?status=published',
+            icon: 'published',
         },
-        can.posts && { label: t('dashboard.tiles.drafts'), value: stats.drafts, href: '/admin/posts?status=draft' },
-        can.posts && { label: t('dashboard.tiles.pending'), value: stats.pending, href: '/admin/posts?status=pending' },
+        can.posts && {
+            label: t('dashboard.tiles.drafts'),
+            value: stats.drafts,
+            href: '/admin/posts?status=draft',
+            icon: 'draft',
+        },
+        can.posts && {
+            label: t('dashboard.tiles.pending'),
+            value: stats.pending,
+            href: '/admin/posts?status=pending',
+            icon: 'pending',
+        },
         can.posts && {
             label: t('dashboard.tiles.scheduled'),
             value: stats.scheduled,
             href: '/admin/posts?status=scheduled',
+            icon: 'scheduled',
         },
-        can.pages && { label: t('dashboard.tiles.pages'), value: stats.pages, href: '/admin/pages' },
-        can.media && { label: t('dashboard.tiles.media'), value: stats.media, href: '/admin/media' },
+        can.pages && { label: t('dashboard.tiles.pages'), value: stats.pages, href: '/admin/pages', icon: 'pages' },
+        can.media && { label: t('dashboard.tiles.media'), value: stats.media, href: '/admin/media', icon: 'media' },
         can.comments && {
             label: t('dashboard.tiles.comments_pending'),
             value: stats.comments_pending,
             href: '/admin/comments?status=pending',
+            icon: 'comments',
         },
-    ].filter((tile): tile is { label: string; value: number; href: string } => Boolean(tile));
+    ].filter((tile): tile is { label: string; value: number; href: string; icon: IconName } => Boolean(tile));
 
     return (
         <>
@@ -58,7 +73,10 @@ export default function Dashboard({ stats, recent_posts, recent_comments }: Prop
                 description={t('dashboard.intro')}
                 actions={
                     can.create_posts ? (
-                        <LinkButton href="/admin/posts/create">{t('dashboard.new_post')}</LinkButton>
+                        <LinkButton href="/admin/posts/create">
+                            <Icon name="add" className="size-4" />
+                            {t('dashboard.new_post')}
+                        </LinkButton>
                     ) : undefined
                 }
             />
@@ -69,10 +87,15 @@ export default function Dashboard({ stats, recent_posts, recent_comments }: Prop
                         <Link
                             key={tile.href}
                             href={tile.href}
-                            className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm transition hover:border-slate-400"
+                            className="flex items-start justify-between gap-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm transition hover:border-slate-400"
                         >
-                            <p className="text-xs font-medium text-slate-500 uppercase">{tile.label}</p>
-                            <p className="mt-1 text-2xl font-semibold text-slate-900">{tile.value}</p>
+                            <span>
+                                <span className="block text-xs font-medium text-slate-500 uppercase">{tile.label}</span>
+                                <span className="mt-1 block text-2xl font-semibold text-slate-900">{tile.value}</span>
+                            </span>
+                            <span className="rounded-md bg-slate-100 p-2 text-slate-500">
+                                <Icon name={tile.icon} />
+                            </span>
                         </Link>
                     ))}
                 </div>

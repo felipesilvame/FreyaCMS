@@ -7,8 +7,81 @@ export type RequestedStatus = 'draft' | 'pending' | 'scheduled' | 'published';
 export type CommentStatus = 'pending' | 'approved' | 'spam' | 'trash';
 export type MediaKind = 'image' | 'audio' | 'video' | 'document';
 export type MenuLocation = 'primary' | 'mobile' | 'footer';
-export type ThemeName = 'classic' | 'minimal' | 'editorial' | 'midnight';
-export type FontName = 'sans' | 'serif' | 'mono';
+
+export interface ThemeColors {
+    background: string;
+    text: string;
+    muted: string;
+    surface: string;
+    border: string;
+    accent: string;
+}
+
+export interface ThemeTypography {
+    /** `sans`, `serif`, `mono`, or a plugin's font as `<plugin>:<font>`. */
+    body_font: string;
+    /** `null` uses the body font. */
+    heading_font: string | null;
+    /** Pixels. Every other size on the site scales with it. */
+    base_size: number;
+    line_height: number;
+    body_weight: number;
+    heading_scale: number;
+    heading_weight: number;
+    heading_style: 'normal' | 'italic';
+    heading_transform: 'none' | 'uppercase';
+}
+
+export interface ThemeLayout {
+    blog: 'sidebar' | 'centered' | 'grid';
+    reading_width: 'normal' | 'wide';
+}
+
+type Optional<T> = { [K in keyof T]: T[K] | null };
+
+/**
+ * Design tokens. Every one is set in a theme's defaults; in what a site owner changed, the ones
+ * left alone are `null`.
+ */
+export interface ThemeDesign<Complete extends boolean = false> {
+    colors: Complete extends true ? ThemeColors : Optional<ThemeColors>;
+    typography: Complete extends true ? ThemeTypography : Optional<ThemeTypography>;
+    layout: Complete extends true ? ThemeLayout : Optional<ThemeLayout>;
+}
+
+/** A theme with every token decided, as the site shows it. */
+export interface ThemeLook extends ThemeDesign<true> {
+    /** The theme's id: a built-in name, or `<plugin>:<theme>`. */
+    theme: string;
+    /** The CSS `font-family` values of the body and heading fonts. */
+    stacks: { body: string; heading: string };
+    /** The stylesheets that load those fonts, when a plugin ships them. */
+    stylesheets: string[];
+}
+
+export interface Theme {
+    id: string;
+    label: string;
+    description: string;
+    /** The plugin the theme came from. Built-in themes have none. */
+    plugin: { slug: string; name: string; version: string } | null;
+}
+
+export interface ThemeFont {
+    id: string;
+    label: string;
+    stack: string;
+    stylesheet: string | null;
+}
+
+/** The glyphs an icon pack plugin offers in place of the admin's own. */
+export interface IconSet {
+    plugin: string;
+    label: string;
+    sprite: string;
+    /** The admin's icon name to the id of the symbol in the sprite. */
+    map: Record<string, string>;
+}
 
 export interface User {
     id: number;
@@ -164,6 +237,12 @@ export interface PluginSummary {
     capabilities: string[];
     roles: string[];
     emits: string[];
+    /** The looks, typefaces and icon set the plugin adds. */
+    themes: string[];
+    fonts: string[];
+    icons: string | null;
+    /** Whether it runs no code and asks for no permission. */
+    passive: boolean;
     /** The plugin's first admin screen, once it is turned on. */
     home: string | null;
 }
@@ -172,7 +251,7 @@ export interface PluginSummary {
 export interface PluginMenu {
     plugin: string;
     name: string;
-    items: { label: string; href: string }[];
+    items: { label: string; href: string; icon?: string | null }[];
 }
 
 /** A button on a plugin's admin screen: it either goes somewhere (`href`) or submits (`action`). */
@@ -471,9 +550,9 @@ export interface MenuNode {
 export interface SiteSettings {
     site_title: string;
     tagline: string;
+    /** The theme chosen. `theme` in the shared props is what is shown, which differs once its plugin is gone. */
     theme: string;
-    accent_color: string;
-    font: string;
+    icon_pack: string | null;
     posts_per_page: number;
     comments_enabled: boolean;
     comment_moderation: boolean;
@@ -520,6 +599,9 @@ export interface Paginated<T> {
 export interface SharedProps {
     auth: { user: User | null; can: Permissions };
     site: SiteSettings;
+    theme: ThemeLook;
+    /** The icon pack the admin draws with, for signed-in users. `null` is the built-in set. */
+    icons: IconSet | null;
     menus: Partial<Record<MenuLocation, MenuNode[]>>;
     status: string | null;
     locale: Locale;

@@ -1,6 +1,7 @@
-import { Link, router, useForm } from '@inertiajs/react';
+import { Link, router } from '@inertiajs/react';
 import { useRef, useState } from 'react';
-import { Button, Card, EmptyState, Field, Input, PageHeader } from '@/components/ui';
+import PackageInstaller from '@/components/PackageInstaller';
+import { Button, EmptyState, PageHeader } from '@/components/ui';
 import { useI18n } from '@/i18n';
 import type { MessageKey } from '@/i18n';
 import AdminLayout from '@/layouts/AdminLayout';
@@ -12,8 +13,6 @@ interface Props {
     problems: string[];
 }
 
-type InstallMethod = 'upload' | 'github';
-
 export default function Index({ plugins, problems }: Props) {
     const { t } = useI18n();
 
@@ -21,7 +20,11 @@ export default function Index({ plugins, problems }: Props) {
         <div className="flex max-w-4xl flex-col gap-6">
             <PageHeader title={t('plugins.title')} description={t('plugins.intro')} />
 
-            <InstallCard />
+            <PackageInstaller
+                action="/admin/plugins"
+                title={t('plugins.install')}
+                uploadHint={t('plugins.upload_hint')}
+            />
 
             {problems.length > 0 && (
                 <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
@@ -40,98 +43,6 @@ export default function Index({ plugins, problems }: Props) {
                 plugins.map((plugin) => <PluginCard key={plugin.slug} plugin={plugin} />)
             )}
         </div>
-    );
-}
-
-function InstallCard() {
-    const { t } = useI18n();
-    const [method, setMethod] = useState<InstallMethod>('upload');
-    // A file input can't be cleared through its value, so a finished install swaps in a fresh one.
-    const [installs, setInstalls] = useState(0);
-    const form = useForm<{ file: File | null; repository: string; tag: string }>({
-        file: null,
-        repository: '',
-        tag: '',
-    });
-    const errors = form.errors as Record<string, string | undefined>;
-
-    const submit = (event: React.FormEvent) => {
-        event.preventDefault();
-        form.transform((data) =>
-            method === 'upload' ? { file: data.file } : { repository: data.repository, tag: data.tag || null },
-        );
-        form.post('/admin/plugins', {
-            forceFormData: true,
-            preserveScroll: true,
-            onSuccess: () => {
-                form.reset();
-                setInstalls((count) => count + 1);
-            },
-        });
-    };
-
-    return (
-        <Card title={t('plugins.install')}>
-            <form onSubmit={submit} className="flex flex-col gap-4">
-                <div className="flex gap-1" role="tablist">
-                    {(['upload', 'github'] as const).map((option) => (
-                        <Button
-                            key={option}
-                            role="tab"
-                            aria-selected={method === option}
-                            variant={method === option ? 'primary' : 'secondary'}
-                            onClick={() => setMethod(option)}
-                        >
-                            {t(`plugins.${option}`)}
-                        </Button>
-                    ))}
-                </div>
-
-                {method === 'upload' ? (
-                    <Field hint={t('plugins.upload_hint')} error={errors.file}>
-                        <input
-                            key={installs}
-                            type="file"
-                            accept=".zip,.tar.gz,.tgz,application/zip,application/gzip"
-                            onChange={(event) => form.setData('file', event.target.files?.[0] ?? null)}
-                            className="text-sm"
-                        />
-                    </Field>
-                ) : (
-                    <div className="grid gap-4 sm:grid-cols-2">
-                        <Field
-                            label={t('plugins.repository')}
-                            hint={t('plugins.repository_hint')}
-                            error={errors.repository}
-                        >
-                            <Input
-                                value={form.data.repository}
-                                onChange={(event) => form.setData('repository', event.target.value)}
-                                placeholder="owner/name"
-                            />
-                        </Field>
-                        <Field label={t('plugins.tag')} hint={t('plugins.tag_hint')} error={errors.tag}>
-                            <Input
-                                value={form.data.tag}
-                                onChange={(event) => form.setData('tag', event.target.value)}
-                                placeholder="v1.0.0"
-                            />
-                        </Field>
-                    </div>
-                )}
-
-                {errors.plugin && <p className="text-sm text-red-600">{errors.plugin}</p>}
-
-                <div>
-                    <Button
-                        type="submit"
-                        disabled={form.processing || (method === 'upload' ? !form.data.file : !form.data.repository)}
-                    >
-                        {form.processing ? t('plugins.installing') : t('plugins.install_button')}
-                    </Button>
-                </div>
-            </form>
-        </Card>
     );
 }
 
@@ -218,6 +129,7 @@ function PluginCard({ plugin }: { plugin: PluginSummary }) {
     ].filter((line): line is { text: string; strong?: boolean } => Boolean(line));
 
     const status = plugin.enabled ? 'on' : plugin.needs_approval ? 'needs_approval' : 'off';
+    const changesLooks = plugin.themes.length > 0 || plugin.fonts.length > 0 || Boolean(plugin.icons);
 
     return (
         <section className="rounded-lg border border-slate-200 bg-white shadow-sm">
@@ -256,6 +168,21 @@ function PluginCard({ plugin }: { plugin: PluginSummary }) {
                                 {t('plugins.adds_blocks', { blocks: plugin.blocks.join(', ') })}
                             </p>
                         )}
+                        {plugin.themes.length > 0 && (
+                            <p className="mt-1 text-sm text-slate-600">
+                                {t('plugins.adds_themes', { themes: plugin.themes.join(', ') })}
+                            </p>
+                        )}
+                        {plugin.fonts.length > 0 && (
+                            <p className="mt-1 text-sm text-slate-600">
+                                {t('plugins.adds_fonts', { fonts: plugin.fonts.join(', ') })}
+                            </p>
+                        )}
+                        {plugin.icons && (
+                            <p className="mt-1 text-sm text-slate-600">
+                                {t('plugins.adds_icons', { icons: plugin.icons })}
+                            </p>
+                        )}
                     </div>
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -280,6 +207,14 @@ function PluginCard({ plugin }: { plugin: PluginSummary }) {
                             {t('plugins.open')}
                         </Link>
                     )}
+                    {changesLooks && plugin.enabled && (
+                        <Link
+                            href="/admin/themes"
+                            className="inline-flex items-center rounded-md border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                        >
+                            {t('plugins.open_themes')}
+                        </Link>
+                    )}
                     {plugin.has_settings && (
                         <Link
                             href={`${base}/settings`}
@@ -296,7 +231,9 @@ function PluginCard({ plugin }: { plugin: PluginSummary }) {
                     {t('plugins.permissions')}
                 </p>
                 {permissions.length === 0 ? (
-                    <p className="mt-1 text-slate-600">{t('plugins.permission_none')}</p>
+                    <p className="mt-1 text-slate-600">
+                        {t(plugin.passive ? 'plugins.permission_passive' : 'plugins.permission_none')}
+                    </p>
                 ) : (
                     <ul className="mt-1 list-disc pl-5 text-slate-700">
                         {permissions.map((line) => (

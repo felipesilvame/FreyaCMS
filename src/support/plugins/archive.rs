@@ -4,16 +4,23 @@
 use std::collections::BTreeMap;
 use std::io::{Cursor, Read};
 
-/// The files a plugin package may contain, and the largest size each may have.
-pub const ALLOWED_FILES: [(&str, u64); 7] = [
+use super::manifest::is_font_file;
+
+/// The files a plugin package may contain at its root, and the largest size each may have.
+pub const ALLOWED_FILES: [(&str, u64); 8] = [
     ("plugin.toml", 64 * 1024),
     ("plugin.wasm", 20 * 1024 * 1024),
     ("icon.svg", 64 * 1024),
+    ("icons.svg", 1024 * 1024),
     ("style.css", 64 * 1024),
     ("script.js", 256 * 1024),
     ("README.md", 256 * 1024),
     ("LICENSE", 64 * 1024),
 ];
+
+/// The one folder a package may contain, for the font files its manifest lists.
+pub const FONTS_FOLDER: &str = "fonts";
+pub const MAX_FONT_BYTES: u64 = 2 * 1024 * 1024;
 
 pub const MAX_ARCHIVE_BYTES: usize = 24 * 1024 * 1024;
 const MAX_UNPACKED_BYTES: u64 = 32 * 1024 * 1024;
@@ -51,11 +58,9 @@ pub enum ArchiveError {
     Duplicate(String),
     #[error("The archive has no plugin.toml.")]
     MissingManifest,
-    #[error("The archive has no plugin.wasm.")]
-    MissingModule,
 }
 
-/// The validated files of a plugin, keyed by file name.
+/// The validated files of a plugin, keyed by their path in its folder: `plugin.toml`, `fonts/inter.woff2`.
 #[derive(Debug, Default)]
 pub struct PluginFiles(pub BTreeMap<String, Vec<u8>>);
 
@@ -68,9 +73,20 @@ impl PluginFiles {
         self.get("plugin.toml").unwrap_or_default()
     }
 
-    pub fn module(&self) -> &[u8] {
-        self.get("plugin.wasm").unwrap_or_default()
+    /// The compiled module. A plugin that only carries themes, fonts or icons has none.
+    pub fn module(&self) -> Option<&[u8]> {
+        self.get("plugin.wasm")
     }
+
+    /// The names of the files in the `fonts/` folder.
+    pub fn fonts(&self) -> impl Iterator<Item = &str> {
+        self.0.keys().filter_map(|path| font_name(path))
+    }
+}
+
+/// The file name of a path inside the fonts folder, like `fonts/inter.woff2`.
+pub fn font_name(path: &str) -> Option<&str> {
+    path.strip_prefix(FONTS_FOLDER)?.strip_prefix('/')
 }
 
 /// One file as the archive lists it, before deciding whether to keep it.
@@ -79,6 +95,13 @@ struct Entry {
     is_file: bool,
     is_link: bool,
     size: u64,
+}
+
+/// A file worth keeping: the folder everything was wrapped in, if any, and its path inside the plugin.
+struct Kept {
+    wrapper: Option<String>,
+    path: String,
+    data: Vec<u8>,
 }
 
 pub fn unpack(bytes: &[u8], contents: Contents) -> Result<PluginFiles, ArchiveError> {
@@ -99,14 +122,11 @@ pub fn unpack(bytes: &[u8], contents: Contents) -> Result<PluginFiles, ArchiveEr
     if !files.0.contains_key("plugin.toml") {
         return Err(ArchiveError::MissingManifest);
     }
-    if !files.0.contains_key("plugin.wasm") {
-        return Err(ArchiveError::MissingModule);
-    }
 
     Ok(files)
 }
 
-fn unpack_zip(bytes: &[u8], contents: Contents) -> Result<Vec<(String, Vec<u8>)>, ArchiveError> {
+fn unpack_zip(bytes: &[u8], contents: Contents) -> Result<Vec<Kept>, ArchiveError> {
     let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|_| ArchiveError::Corrupt)?;
     check_count(archive.len(), contents)?;
 
@@ -130,7 +150,7 @@ fn unpack_zip(bytes: &[u8], contents: Contents) -> Result<Vec<(String, Vec<u8>)>
     Ok(files)
 }
 
-fn unpack_tar_gz(bytes: &[u8], contents: Contents) -> Result<Vec<(String, Vec<u8>)>, ArchiveError> {
+fn unpack_tar_gz(bytes: &[u8], contents: Contents) -> Result<Vec<Kept>, ArchiveError> {
     let decoder = flate2::read::GzDecoder::new(Cursor::new(bytes));
     let mut archive = tar::Archive::new(decoder.take(MAX_UNPACKED_BYTES * 2));
     let mut files = Vec::new();
@@ -181,12 +201,7 @@ fn check_count(count: usize, contents: Contents) -> Result<(), ArchiveError> {
 }
 
 /// Check one entry's path and type, and read it when it is a file worth keeping.
-fn take(
-    entry: Entry,
-    reader: impl Read,
-    contents: Contents,
-    unpacked: &mut u64,
-) -> Result<Option<(String, Vec<u8>)>, ArchiveError> {
+fn take(entry: Entry, reader: impl Read, contents: Contents, unpacked: &mut u64) -> Result<Option<Kept>, ArchiveError> {
     let path = safe_path(&entry.path)?;
 
     if entry.is_link {
@@ -196,22 +211,16 @@ fn take(
         return Ok(None);
     }
 
-    let depth = path.matches('/').count();
-    let name = path.rsplit('/').next().unwrap_or_default();
-    let limit = ALLOWED_FILES
-        .iter()
-        .find(|(allowed, _)| *allowed == name)
-        .map(|(_, limit)| *limit);
-
-    let Some(limit) = limit.filter(|_| depth <= 1) else {
+    let Some((wrapper, inside, limit)) = place(&path) else {
         return match contents {
             Contents::Package => Err(ArchiveError::UnexpectedFile(path)),
             Contents::Source => Ok(None),
         };
     };
+    let name = inside.rsplit('/').next().unwrap_or_default().to_owned();
 
     if entry.size > limit {
-        return Err(ArchiveError::FileTooLarge(name.to_owned()));
+        return Err(ArchiveError::FileTooLarge(name));
     }
 
     let mut data = Vec::new();
@@ -221,7 +230,7 @@ fn take(
         .map_err(|_| ArchiveError::Corrupt)?;
 
     if data.len() as u64 > limit {
-        return Err(ArchiveError::FileTooLarge(name.to_owned()));
+        return Err(ArchiveError::FileTooLarge(name));
     }
 
     *unpacked += data.len() as u64;
@@ -229,30 +238,57 @@ fn take(
         return Err(ArchiveError::TooLarge);
     }
 
-    Ok(Some((path, data)))
+    Ok(Some(Kept {
+        wrapper: wrapper.map(str::to_owned),
+        path: inside,
+        data,
+    }))
+}
+
+/// Where a path belongs in a plugin's folder, when it is a file plugins may include: the folder
+/// wrapped around the package (if any), the path inside the plugin, and the file's size limit.
+fn place(path: &str) -> Option<(Option<&str>, String, u64)> {
+    let root_file = |name: &str| {
+        ALLOWED_FILES
+            .iter()
+            .find(|(allowed, _)| *allowed == name)
+            .map(|(_, limit)| (name.to_owned(), *limit))
+    };
+    let font = |folder: &str, name: &str| {
+        (folder == FONTS_FOLDER && is_font_file(name)).then(|| (format!("{FONTS_FOLDER}/{name}"), MAX_FONT_BYTES))
+    };
+
+    let parts: Vec<&str> = path.split('/').collect();
+    let (wrapper, (inside, limit)) = match parts[..] {
+        [name] => (None, root_file(name)?),
+        [first, name] => match root_file(name) {
+            Some(file) => (Some(first), file),
+            None => (None, font(first, name)?),
+        },
+        [wrapper, folder, name] => (Some(wrapper), font(folder, name)?),
+        _ => return None,
+    };
+
+    Some((wrapper, inside, limit))
 }
 
 /// Archives often wrap everything in one folder (`my-plugin/plugin.toml`), so it is unwrapped.
-fn strip_common_folder(raw: Vec<(String, Vec<u8>)>, contents: Contents) -> Result<PluginFiles, ArchiveError> {
-    let folders: Vec<Option<&str>> = raw
-        .iter()
-        .map(|(path, _)| path.split_once('/').map(|(folder, _)| folder))
-        .collect();
-    let wrapped = folders.first().copied().flatten();
-    let shared = wrapped.is_some() && folders.iter().all(|folder| *folder == wrapped);
+fn strip_common_folder(raw: Vec<Kept>, contents: Contents) -> Result<PluginFiles, ArchiveError> {
+    let wrapper = raw.first().and_then(|file| file.wrapper.clone());
+    let shared = raw.iter().all(|file| file.wrapper == wrapper);
 
     let mut files = PluginFiles::default();
 
-    for (path, data) in raw {
-        let name = match path.split_once('/') {
-            Some((_, name)) if shared => name.to_owned(),
+    for file in raw {
+        match file.wrapper {
+            Some(_) if shared => {}
             Some(_) if contents == Contents::Source => continue,
-            Some(_) => return Err(ArchiveError::UnexpectedFile(path)),
-            None => path,
-        };
+            Some(wrapper) => return Err(ArchiveError::UnexpectedFile(format!("{wrapper}/{}", file.path))),
+            None => {}
+        }
 
-        if files.0.insert(name.clone(), data).is_some() {
-            return Err(ArchiveError::Duplicate(name));
+        if files.0.insert(file.path.clone(), file.data).is_some() {
+            return Err(ArchiveError::Duplicate(file.path));
         }
     }
 
@@ -310,7 +346,7 @@ mod tests {
         let files = unpack(&bytes, Contents::Package).expect("valid package");
 
         assert_eq!(files.manifest(), b"x");
-        assert_eq!(files.module(), b"\0asm");
+        assert_eq!(files.module(), Some(&b"\0asm"[..]));
 
         let bytes = tar_gz(&[("plugin.toml", b"x"), ("plugin.wasm", b"\0asm"), ("README.md", b"hi")]);
         assert!(unpack(&bytes, Contents::Package).is_ok());
@@ -369,14 +405,52 @@ mod tests {
     }
 
     #[test]
-    fn a_package_needs_a_manifest_and_a_module() {
+    fn fonts_are_the_only_folder_a_package_may_contain() {
+        let bytes = zip(&[
+            ("plugin.toml", b"x"),
+            ("icons.svg", b"<svg/>"),
+            ("fonts/inter.woff2", b"wOF2"),
+        ]);
+        let files = unpack(&bytes, Contents::Package).expect("unwrapped package");
+        assert_eq!(files.fonts().collect::<Vec<_>>(), ["inter.woff2"]);
+        assert!(files.module().is_none());
+
+        let bytes = tar_gz(&[("aurora/plugin.toml", b"x"), ("aurora/fonts/Inter-Bold.ttf", b"font")]);
+        let files = unpack(&bytes, Contents::Package).expect("wrapped package");
+        assert_eq!(files.get("fonts/Inter-Bold.ttf"), Some(&b"font"[..]));
+
+        for path in [
+            "fonts/readme.txt",
+            "fonts/more/inter.woff2",
+            "images/inter.woff2",
+            "fonts/.woff2",
+        ] {
+            let bytes = zip(&[("plugin.toml", b"x"), (path, b"data")]);
+            assert_eq!(
+                unpack(&bytes, Contents::Package).unwrap_err(),
+                ArchiveError::UnexpectedFile(path.into()),
+            );
+        }
+
+        let bytes = zip(&[("plugin.toml", b"x"), ("aurora/fonts/inter.woff2", b"wOF2")]);
+        assert_eq!(
+            unpack(&bytes, Contents::Package).unwrap_err(),
+            ArchiveError::UnexpectedFile("aurora/fonts/inter.woff2".into())
+        );
+
+        let huge = vec![0; MAX_FONT_BYTES as usize + 1];
+        let bytes = zip(&[("plugin.toml", b"x"), ("fonts/inter.woff2", &huge)]);
+        assert_eq!(
+            unpack(&bytes, Contents::Package).unwrap_err(),
+            ArchiveError::FileTooLarge("inter.woff2".into())
+        );
+    }
+
+    #[test]
+    fn a_package_needs_a_manifest() {
         assert_eq!(
             unpack(&zip(&[("plugin.wasm", b"\0asm")]), Contents::Package).unwrap_err(),
             ArchiveError::MissingManifest
-        );
-        assert_eq!(
-            unpack(&zip(&[("plugin.toml", b"x")]), Contents::Package).unwrap_err(),
-            ArchiveError::MissingModule
         );
         assert_eq!(
             unpack(b"hello", Contents::Package).unwrap_err(),

@@ -59,7 +59,7 @@ function PostCard({ post, variant }: { post: Post; variant: 'list' | 'grid' }) {
                         ))}
                     </p>
                 )}
-                <h2 className="text-xl leading-snug font-semibold">
+                <h2 className="text-xl leading-snug">
                     <Link href={url} className="hover:text-accent">
                         {post.title}
                     </Link>
@@ -78,12 +78,11 @@ function PostCard({ post, variant }: { post: Post; variant: 'list' | 'grid' }) {
 }
 
 export default function Blog({ posts, categories, filters, archive }: Props) {
-    const { site } = usePage<SharedProps>().props;
+    const { site, theme } = usePage<SharedProps>().props;
     const { t } = useI18n();
     const [query, setQuery] = useState(filters.q);
-    const theme = site.theme;
-    const sidebar = theme === 'classic' || theme === 'midnight';
-    const grid = theme === 'editorial';
+    const sidebar = theme.layout.blog === 'sidebar';
+    const grid = theme.layout.blog === 'grid';
 
     const search = (event: React.FormEvent) => {
         event.preventDefault();
@@ -113,14 +112,19 @@ export default function Blog({ posts, categories, filters, archive }: Props) {
     );
 
     return (
-        <div className={cn('mx-auto w-full px-4 py-10 sm:px-6', theme === 'minimal' ? 'max-w-2xl' : 'max-w-6xl')}>
+        <div
+            className={cn(
+                'mx-auto w-full px-4 py-10 sm:px-6',
+                theme.layout.blog === 'centered' ? 'max-w-2xl' : 'max-w-6xl',
+            )}
+        >
             <header className="mb-8">
                 {archive && (
                     <p className="text-xs font-medium tracking-wide text-accent uppercase">
                         {t(`site.archive.${archive.kind}`)}
                     </p>
                 )}
-                <h1 className="text-3xl font-semibold tracking-tight">{heading}</h1>
+                <h1 className="text-3xl tracking-tight">{heading}</h1>
                 {archive?.description && <p className="mt-2 text-site-muted">{archive.description}</p>}
             </header>
 

@@ -34,7 +34,7 @@ import {
 import { MediaPicker } from '@/components/MediaLibrary';
 import { Button } from '@/components/ui';
 import { useI18n } from '@/i18n';
-import { siteFonts } from '@/layouts/SiteLayout';
+import { useSiteTheme } from '@/lib/theme';
 import { cn, contentWidth, mediaUrl } from '@/lib/utils';
 import type { Block, Media, PageLayout, PluginBlockType, SharedProps } from '@/types';
 
@@ -67,6 +67,7 @@ export default function BlockEditor({
 }) {
     const { t } = useI18n();
     const { site, menus } = usePage<SharedProps>().props;
+    const theme = useSiteTheme();
     const [selected, setSelected] = useState<string | null>(null);
     const [mode, setMode] = useState<Mode>('edit');
     const [device, setDevice] = useState<Device>('desktop');
@@ -285,17 +286,9 @@ export default function BlockEditor({
 
                     <div className="overflow-x-auto rounded-lg bg-slate-100 p-3">
                         <div
-                            data-theme={site.theme}
-                            style={
-                                {
-                                    '--accent': site.accent_color,
-                                    maxWidth: deviceWidths[device],
-                                } as React.CSSProperties
-                            }
-                            className={cn(
-                                'mx-auto min-h-96 rounded-md bg-site-bg text-site-fg shadow-sm ring-1 ring-slate-200 transition-[max-width] duration-300',
-                                siteFonts[site.font] ?? 'font-sans',
-                            )}
+                            data-theme={theme.look.theme}
+                            style={{ ...theme.style, maxWidth: deviceWidths[device] }}
+                            className="mx-auto min-h-96 rounded-md bg-site-bg text-site-fg shadow-sm ring-1 ring-slate-200 transition-[max-width] duration-300"
                             onMouseDown={(event) => event.target === event.currentTarget && setSelected(null)}
                         >
                             {layout && (layout.show_header || layout.show_navigation) && (
@@ -319,7 +312,7 @@ export default function BlockEditor({
                             <div
                                 className={cn(
                                     'mx-auto w-full px-8 py-12',
-                                    layout ? contentWidth(layout, site.theme) : 'max-w-2xl',
+                                    layout ? contentWidth(layout, theme.look) : 'max-w-2xl',
                                 )}
                                 onMouseDown={(event) => event.target === event.currentTarget && setSelected(null)}
                             >

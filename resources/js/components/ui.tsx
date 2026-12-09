@@ -6,6 +6,7 @@ import type {
     SelectHTMLAttributes,
     TextareaHTMLAttributes,
 } from 'react';
+import Icon from '@/components/Icon';
 import { useI18n } from '@/i18n';
 import type { MessageKey } from '@/i18n';
 import { cn } from '@/lib/utils';
@@ -250,7 +251,7 @@ export function Modal({
                         className="rounded p-1 text-slate-500 hover:bg-slate-100"
                         aria-label={t('common.close')}
                     >
-                        ✕
+                        <Icon name="close" />
                     </button>
                 </header>
                 <div className="overflow-y-auto p-5">{children}</div>

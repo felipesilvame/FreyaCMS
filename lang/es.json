@@ -87,7 +87,19 @@
         "The archive is damaged or can't be read.": "El archivo está dañado o no se puede leer.",
         "The archive contains too many files.": "El archivo contiene demasiados ficheros.",
         "The archive has no plugin.toml.": "El archivo no contiene plugin.toml.",
-        "The archive has no plugin.wasm.": "El archivo no contiene plugin.wasm."
+        ":name :version installed.": ":name :version instalado.",
+        ":name :version installed. It also runs code, so review it and turn it on under Plugins.": ":name :version instalado. También ejecuta código, así que revísalo y actívalo en Plugins.",
+        "That package has no themes, fonts or icons. Install it under Plugins.": "Ese paquete no tiene temas, fuentes ni iconos. Instálalo en Plugins.",
+        ":name is now the site's theme.": ":name es ahora el tema del sitio.",
+        "Theme saved.": "Tema guardado.",
+        "Those theme options could not be read.": "No se pudieron leer esas opciones del tema.",
+        "That icon set isn't installed, or its plugin is turned off.": "Ese conjunto de iconos no está instalado, o su plugin está desactivado.",
+        "This must be a color like #1e90ff.": "Debe ser un color como #1e90ff.",
+        "This must be sans, serif, mono or an installed font.": "Debe ser sans, serif, mono o una fuente instalada.",
+        "This must be between 12 and 24 pixels.": "Debe estar entre 12 y 24 píxeles.",
+        "This must be between 1 and 2.5.": "Debe estar entre 1 y 2,5.",
+        "This must be between 0.75 and 1.75.": "Debe estar entre 0,75 y 1,75.",
+        "This must be a weight from 100 to 900, in hundreds.": "Debe ser un grosor de 100 a 900, en centenas."
     },
     "attributes": {
         "name": "nombre",

@@ -1,5 +1,4 @@
 import { Link, usePage } from '@inertiajs/react';
-import type { CSSProperties } from 'react';
 import { useI18n } from '@/i18n';
 import type { MessageKey } from '@/i18n';
 import SiteLayout from '@/layouts/SiteLayout';
@@ -53,7 +52,7 @@ function Notice({ error }: Props) {
     return (
         <section className="mx-auto flex w-full max-w-2xl flex-col items-center px-4 py-20 text-center sm:px-6 sm:py-28">
             <p className="text-7xl font-semibold tracking-tight text-accent sm:text-8xl">{error.status}</p>
-            <h1 className="mt-4 text-2xl font-semibold sm:text-3xl">{t(copy.title)}</h1>
+            <h1 className="mt-4 text-2xl sm:text-3xl">{t(copy.title)}</h1>
             <p className="mt-3 max-w-md text-site-muted">{text}</p>
 
             <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
@@ -78,11 +77,11 @@ function Notice({ error }: Props) {
 }
 
 export default function Error({ error }: Props) {
-    const { site, menus, auth } = usePage<Partial<SharedProps>>().props;
+    const { site, theme, menus, auth } = usePage<Partial<SharedProps>>().props;
 
     // A failure while resolving shared props (the database being down, say) leaves them out; the
     // page then stands alone in the default theme rather than failing a second time.
-    if (site && menus && auth) {
+    if (site && theme && menus && auth) {
         const chrome = error.status >= 500 ? site.error_pages?.server : site.error_pages?.client;
 
         return (
@@ -95,8 +94,7 @@ export default function Error({ error }: Props) {
     return (
         <div
             data-theme="classic"
-            style={{ '--accent': '#2563eb' } as CSSProperties}
-            className="flex min-h-screen flex-col items-center justify-center bg-site-bg font-sans text-site-fg antialiased"
+            className="flex min-h-screen flex-col items-center justify-center bg-site-bg text-site-fg antialiased"
         >
             <Notice error={error} />
         </div>

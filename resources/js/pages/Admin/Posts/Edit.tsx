@@ -2,6 +2,7 @@ import { Link, router, useForm } from '@inertiajs/react';
 import { useState } from 'react';
 import BlockEditor from '@/components/BlockEditor';
 import { MediaPicker } from '@/components/MediaLibrary';
+import Icon from '@/components/Icon';
 import { Badge, Button, Card, Checkbox, Field, Input, Select, Textarea } from '@/components/ui';
 import AdminLayout from '@/layouts/AdminLayout';
 import { useI18n } from '@/i18n';
@@ -154,8 +155,12 @@ export default function Edit({ post, kind, categories, tags, can, revisions_coun
         <form onSubmit={submit} className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
             <div className="flex flex-col gap-5">
                 <div className="flex items-center justify-between gap-3">
-                    <Link href={base} className="text-sm text-slate-500 hover:text-slate-900">
-                        ← {t(`posts.${kind}.back`)}
+                    <Link
+                        href={base}
+                        className="inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-900"
+                    >
+                        <Icon name="back" className="size-4" />
+                        {t(`posts.${kind}.back`)}
                     </Link>
                     {post && (
                         <div className="flex items-center gap-2 text-xs text-slate-500">

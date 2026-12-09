@@ -1,3 +1,4 @@
+pub mod design;
 pub mod lang;
 mod locale;
 pub mod plugins;

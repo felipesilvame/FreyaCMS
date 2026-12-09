@@ -1,6 +1,7 @@
 import { Link, router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import Pagination from '@/components/Pagination';
+import Icon from '@/components/Icon';
 import { Badge, Button, EmptyState, Input, LinkButton, PageHeader } from '@/components/ui';
 import AdminLayout from '@/layouts/AdminLayout';
 import { useI18n } from '@/i18n';
@@ -48,7 +49,12 @@ export default function Index({ posts, counts, filters, kind }: Props) {
                 title={t(`posts.${kind}.title`)}
                 description={t(`posts.${kind}.intro`)}
                 actions={
-                    canCreate ? <LinkButton href={`${base}/create`}>{t(`posts.${kind}.new`)}</LinkButton> : undefined
+                    canCreate ? (
+                        <LinkButton href={`${base}/create`}>
+                            <Icon name="add" className="size-4" />
+                            {t(`posts.${kind}.new`)}
+                        </LinkButton>
+                    ) : undefined
                 }
             />
 

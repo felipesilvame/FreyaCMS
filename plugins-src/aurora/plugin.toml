@@ -1,0 +1,78 @@
+slug = "aurora"
+name = "Aurora"
+version = "1.0.0"
+author = "FreyaCMS"
+description = "Two themes and the two typefaces they are set in: Space Grotesk and Fraunces. No code, so it is ready as soon as it is installed."
+api = 3
+
+# Fonts. Once installed they can be chosen for any theme, not only the two below.
+[[fonts]]
+name = "grotesk"
+family = "Space Grotesk"
+fallback = "sans-serif"
+files = [
+    { file = "space-grotesk-latin-400-normal.woff2", weight = 400 },
+    { file = "space-grotesk-latin-500-normal.woff2", weight = 500 },
+    { file = "space-grotesk-latin-700-normal.woff2", weight = 700 },
+]
+
+[[fonts]]
+name = "fraunces"
+family = "Fraunces"
+fallback = "serif"
+files = [
+    { file = "fraunces-latin-400-normal.woff2", weight = 400 },
+    { file = "fraunces-latin-600-normal.woff2", weight = 600 },
+    { file = "fraunces-latin-400-italic.woff2", weight = 400, italic = true },
+]
+
+# Themes. A token left out keeps the value of the Classic theme.
+[[themes]]
+name = "night"
+label = "Aurora Night"
+description = "Deep blue with a violet accent, set in Space Grotesk."
+
+[themes.colors]
+background = "#0b1020"
+text = "#e6e9f5"
+muted = "#98a2c3"
+surface = "#141b33"
+border = "#273056"
+accent = "#8b7bff"
+
+[themes.typography]
+body_font = "grotesk"
+heading_font = "grotesk"
+base_size = 17
+line_height = 1.7
+heading_weight = 700
+heading_scale = 1.1
+
+[themes.layout]
+blog = "grid"
+reading_width = "wide"
+
+[[themes]]
+name = "paper"
+label = "Aurora Paper"
+description = "Warm paper and ink, with Fraunces headings in italic."
+
+[themes.colors]
+background = "#fbf7f0"
+text = "#2a2420"
+muted = "#7a6f66"
+surface = "#f3ece1"
+border = "#e2d7c7"
+accent = "#b4472d"
+
+[themes.typography]
+body_font = "grotesk"
+heading_font = "fraunces"
+base_size = 18
+line_height = 1.8
+heading_weight = 400
+heading_style = "italic"
+heading_scale = 1.2
+
+[themes.layout]
+blog = "centered"

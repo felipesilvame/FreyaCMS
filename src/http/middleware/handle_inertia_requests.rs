@@ -2,6 +2,7 @@ use laravel::inertia::{self, Props, props};
 use laravel::prelude::*;
 use serde_json::json;
 
+use crate::actions::themes::{self, Catalog};
 use crate::actions::{menus, plugins};
 use crate::models::{CategoryPolicy, CommentPolicy, MediaPolicy, PostPolicy, SitePolicy, SiteSettings, User};
 use crate::support::Locale;
@@ -13,6 +14,8 @@ impl inertia::Middleware for HandleInertiaRequests {
         let user: Option<User> = request.user().await?;
         let site = SiteSettings::load().await?;
         let menus = menus::located().await?;
+        let enabled = plugins::enabled().await?;
+        let catalog = Catalog::of(&enabled);
 
         let can = json!({
             "posts": request.can(PostPolicy::view_any, ()).await?,
@@ -28,13 +31,24 @@ impl inertia::Middleware for HandleInertiaRequests {
             "plugins": request.can(SitePolicy::manage_plugins, ()).await?,
         });
         let extensions = json!({
-            "menus": plugins::admin_menu(user.as_ref()).await?,
-            "scripts": plugins::scripts(user.as_ref()).await?,
+            "menus": plugins::admin_menu(&enabled, user.as_ref()),
+            "scripts": plugins::scripts(&enabled, user.as_ref()),
         });
+        // Only the admin draws icons, so visitors are spared the map.
+        let icons = user.as_ref().and_then(|_| themes::icon_set(&enabled, &site));
+        let theme = catalog.look(catalog.active(&site), &site);
+
+        // What the owner changed in each theme is already part of `theme`, and only the Themes screen lists it.
+        let mut site = serde_json::to_value(site)?;
+        if let Some(settings) = site.as_object_mut() {
+            settings.remove("customizations");
+        }
 
         Ok(props! {
             auth => json!({ "user": user, "can": can }),
             site,
+            theme,
+            icons,
             menus,
             plugins => extensions,
             locale => Locale::of(request),
